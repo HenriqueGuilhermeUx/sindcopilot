@@ -12,6 +12,8 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { getLoginUrl } from "@/const";
 import { apiUrl } from "@/lib/runtime";
+import { CONTACT_EMAIL, FAQ, PLAN_CATALOG, formatBRL, pricePerCondominium } from "@/shared/plan-catalog";
+import { RoiCalculator } from "@/components/RoiCalculator";
 import {
   ArrowRight,
   Brain,
@@ -37,7 +39,6 @@ import {
   Zap,
 } from "lucide-react";
 
-const CONTACT_EMAIL = "corporate@alternativeventures.com.br";
 const MOBILE_URL = "https://sindcopilot.com/visitas";
 
 type BeforeInstallPromptEvent = Event & {
@@ -98,58 +99,6 @@ const mobileFeatures = [
   [Calendar, "Pendências automáticas", "Itens com atenção ou urgência podem virar tarefas com prazo no Compliance."],
   [FileText, "Relatório em PDF", "Finalize a visita e gere um relatório profissional para arquivo ou compartilhamento."],
 ] as const;
-
-const plans = [
-  {
-    name: "Starter",
-    price: "79,90",
-    description: "Para síndicos que gerenciam até 6 condomínios",
-    features: [
-      "Até 6 condomínios",
-      "1 ajudante com acesso",
-      "SindCopilot Mobile + Modo Visita",
-      "Funcionamento offline em campo",
-      "Dashboard consolidado",
-      "Gestão documental com OCR",
-      "Agenda de compliance com alertas",
-      "Gerador de documentos com IA",
-      "Assistente jurídico IA",
-      "CRM de fornecedores",
-      "Exportação em PDF",
-      "Suporte por email",
-    ],
-    popular: false,
-  },
-  {
-    name: "Pro",
-    price: "199",
-    description: "Para síndicos com carteira expandida",
-    features: [
-      "Até 16 condomínios",
-      "2 ajudantes com acesso",
-      "Tudo do plano Starter",
-      "Mais capacidade de OCR e IA",
-      "Prioridade no suporte",
-      "Relatórios avançados",
-      "Busca semântica em documentos",
-    ],
-    popular: true,
-  },
-  {
-    name: "Scale",
-    price: null,
-    description: "Para grandes operações e administradoras",
-    features: [
-      "Condomínios ilimitados",
-      "Até 10 ajudantes",
-      "Tudo do plano Pro",
-      "Onboarding dedicado",
-      "Suporte prioritário",
-      "Customizações sob demanda",
-    ],
-    popular: false,
-  },
-];
 
 function MobileAppSection() {
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
@@ -372,6 +321,7 @@ export default function Landing() {
             <a href="#app-mobile">App Mobile</a>
             <a href="#como-funciona">Como Funciona</a>
             <a href="#planos">Planos</a>
+            <a href="#perguntas">Dúvidas</a>
             <a href={`mailto:${CONTACT_EMAIL}`}>Contato</a>
           </div>
           <Button asChild><a href={getLoginUrl()}>Entrar</a></Button>
@@ -393,13 +343,13 @@ export default function Landing() {
               </p>
               <div className="flex flex-col justify-center gap-4 sm:flex-row">
                 <Button size="lg" className="bg-blue-600 px-8 py-6 text-lg" asChild>
-                  <a href="/cadastro">Começar Agora <ArrowRight className="ml-2 h-5 w-5" /></a>
+                  <a href="/cadastro">Testar 7 dias grátis <ArrowRight className="ml-2 h-5 w-5" /></a>
                 </Button>
                 <Button size="lg" variant="outline" className="border-slate-500 px-8 py-6 text-lg text-slate-200 hover:bg-slate-800" asChild>
                   <a href="#app-mobile"><Smartphone className="mr-2 h-5 w-5" />Ver App Mobile</a>
                 </Button>
               </div>
-              <p className="mt-6 text-sm text-slate-400">Teste grátis por 7 dias. Sem cartão de crédito.</p>
+              <p className="mt-6 text-sm text-slate-400">Teste grátis por 7 dias · sem cartão de crédito · a partir de <strong className="text-slate-200">R$ {formatBRL(pricePerCondominium("starter"))} por condomínio/mês</strong></p>
               {partnerOffer?.campaign?.remaining > 0 && <div className="mx-auto mt-5 max-w-xl rounded-2xl border border-emerald-300/25 bg-emerald-400/10 px-5 py-4 text-sm text-emerald-100"><strong>Oferta de {partnerOffer.partnerName}:</strong> Starter de <s>R$ 79,90</s> por <strong>R$ 49,90/mês durante 12 meses</strong> na campanha Fundadores 100. Restam {partnerOffer.campaign.remaining} vagas.</div>}
             </div>
           </div>
@@ -474,15 +424,52 @@ export default function Landing() {
           </div>
         </section>
 
+        <section className="bg-slate-50 py-20">
+          <div className="container mx-auto px-4">
+            <div className="mb-12 text-center">
+              <Badge variant="outline" className="mb-4">Antes e depois</Badge>
+              <h2 className="text-3xl font-bold text-slate-900 md:text-4xl">Sai o improviso. Entra a operação.</h2>
+            </div>
+            <div className="mx-auto grid max-w-5xl gap-6 md:grid-cols-2">
+              <div className="rounded-2xl border border-rose-100 bg-rose-50/60 p-6">
+                <p className="mb-4 font-semibold text-rose-900">Sem o SindCopilot</p>
+                <ul className="space-y-3 text-sm text-slate-700">
+                  {[
+                    "Prazos de AVCB, seguro e dedetização em planilhas e lembretes soltos",
+                    "Convenção em PDF perdido no e-mail na hora da dúvida do morador",
+                    "Fotos da vistoria espalhadas na galeria do celular",
+                    "Notas fiscais digitadas uma a uma",
+                    "Notificações escritas do zero a cada ocorrência",
+                  ].map(item => <li key={item} className="flex gap-2"><span className="text-rose-500">✕</span>{item}</li>)}
+                </ul>
+              </div>
+              <div className="rounded-2xl border border-emerald-100 bg-emerald-50/60 p-6">
+                <p className="mb-4 font-semibold text-emerald-900">Com o SindCopilot</p>
+                <ul className="space-y-3 text-sm text-slate-700">
+                  {[
+                    "Agenda de compliance com alerta antes do vencimento, por condomínio",
+                    "Pergunte à convenção e receba a resposta com documento e página",
+                    "Vistoria no celular com checklist, foto, voz e relatório em PDF",
+                    "Foto da nota e a IA preenche fornecedor, CNPJ, valor e data",
+                    "Minuta de notificação pronta para revisar em poucos cliques",
+                  ].map(item => <li key={item} className="flex gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />{item}</li>)}
+                </ul>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <RoiCalculator />
+
         <section id="planos" className="bg-slate-50 py-20">
           <div className="container mx-auto px-4">
             <div className="mb-16 text-center">
               <Badge variant="outline" className="mb-4">Planos</Badge>
               <h2 className="text-3xl font-bold text-slate-900 md:text-4xl">Painel web e app mobile no mesmo plano</h2>
-              <p className="mt-3 text-slate-600">O Modo Visita faz parte do SindCopilot. Não há cobrança separada pelo app.</p>
+              <p className="mt-3 text-slate-600">O Modo Visita faz parte do SindCopilot. Não há cobrança separada pelo app. Sem fidelidade: cancele pelo painel quando quiser.</p>
             </div>
             <div className="mx-auto grid max-w-5xl gap-8 md:grid-cols-3">
-              {plans.map((plan) => (
+              {PLAN_CATALOG.map((plan) => (
                 <Card key={plan.name} className={`relative flex flex-col ${plan.popular ? "border-2 border-blue-500 shadow-xl" : ""}`}>
                   {plan.popular && <Badge className="absolute -top-3 left-1/2 -translate-x-1/2">Mais Popular</Badge>}
                   <CardHeader className="text-center">
@@ -491,14 +478,17 @@ export default function Landing() {
                   </CardHeader>
                   <CardContent className="flex-1 text-center">
                     <div className="mb-6">
-                      {plan.price ? (
-                        <div><span className="text-sm">R$</span><span className="text-5xl font-bold text-slate-900">{plan.price}</span><span>/mês</span></div>
+                      {plan.priceCents ? (
+                        <>
+                          <div><span className="text-sm">R$</span><span className="text-5xl font-bold text-slate-900">{formatBRL(plan.priceCents)}</span><span>/mês</span></div>
+                          {plan.key !== "scale" && <p className="mt-1 text-xs text-slate-500">≈ R$ {formatBRL(pricePerCondominium(plan.key))} por condomínio com a carteira cheia</p>}
+                        </>
                       ) : (
                         <div className="text-3xl font-bold text-slate-900">Sob Consulta</div>
                       )}
                     </div>
                     <ul className="space-y-3 text-left">
-                      {plan.features.map((feature) => (
+                      {plan.highlights.map((feature) => (
                         <li key={feature} className="flex items-start gap-2 text-sm">
                           <CheckCircle2 className="mt-0.5 h-4 w-4 text-emerald-500" />
                           <span>{feature}</span>
@@ -508,12 +498,33 @@ export default function Landing() {
                   </CardContent>
                   <CardFooter>
                     <Button className="w-full" variant={plan.popular ? "default" : "outline"} asChild>
-                      <a href={plan.price ? "/cadastro" : `mailto:${CONTACT_EMAIL}`}>{plan.price ? `Começar com ${plan.name}` : "Falar com Vendas"}</a>
+                      <a href={plan.priceCents ? "/cadastro" : `mailto:${CONTACT_EMAIL}?subject=SindCopilot%20Scale`}>{plan.priceCents ? "Testar 7 dias grátis" : "Falar com Vendas"}</a>
                     </Button>
                   </CardFooter>
                 </Card>
               ))}
             </div>
+          </div>
+        </section>
+
+        <section id="perguntas" className="py-20">
+          <div className="container mx-auto max-w-3xl px-4">
+            <div className="mb-10 text-center">
+              <Badge variant="outline" className="mb-4">Perguntas frequentes</Badge>
+              <h2 className="text-3xl font-bold text-slate-900 md:text-4xl">Antes de começar</h2>
+            </div>
+            <div className="space-y-3">
+              {FAQ.map(item => (
+                <details key={item.q} className="group rounded-2xl border border-slate-200 bg-white p-5 open:shadow-sm">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-semibold text-slate-900">
+                    {item.q}
+                    <span className="text-blue-600 transition group-open:rotate-45">+</span>
+                  </summary>
+                  <p className="mt-3 text-sm leading-relaxed text-slate-600">{item.a}</p>
+                </details>
+              ))}
+            </div>
+            <p className="mt-8 text-center text-sm text-slate-500">Outra dúvida? <a className="font-medium text-blue-600 underline-offset-4 hover:underline" href={`mailto:${CONTACT_EMAIL}`}>Fale com a gente</a>.</p>
           </div>
         </section>
 
@@ -527,7 +538,7 @@ export default function Landing() {
           </div>
         </section>
 
-        <footer className="bg-slate-900 py-12 text-slate-400">
+        <footer className="bg-slate-900 pb-28 pt-12 text-slate-400 md:pb-12">
           <div className="container mx-auto px-4">
             <div className="mb-4 flex items-center gap-2"><Building2 className="h-6 w-6 text-blue-400" /><span className="text-xl font-bold text-white">SindCopilot</span></div>
             <p className="text-sm">Plataforma inteligente para síndicos profissionais — no escritório e no celular.</p>
@@ -541,6 +552,10 @@ export default function Landing() {
             <p className="mt-8 text-sm">© {new Date().getFullYear()} SindCopilot.</p>
           </div>
         </footer>
+      </div>
+
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 p-3 backdrop-blur md:hidden">
+        <Button className="w-full bg-blue-600" asChild><a href="/cadastro">Testar 7 dias grátis — sem cartão</a></Button>
       </div>
     </div>
   );
