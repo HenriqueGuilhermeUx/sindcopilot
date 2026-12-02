@@ -11,8 +11,10 @@ import {
   isPaidActive,
   matchCompletedCharge,
   nextMonthlyPeriod,
+  promoAction,
   type BillingSnapshot,
 } from "./billing-logic";
+import { escapeHtml, sendEmail } from "./email";
 
 const WOOVI_PUBLIC_KEY_BASE64 =
   "LS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS0KTUlHZk1BMEdDU3FHU0liM0RRRUJBUVVBQTRHTkFEQ0JpUUtCZ1FDLytOdElranpldnZxRCtJM01NdjNiTFhEdApwdnhCalk0QnNSclNkY2EzcnRBd01jUllZdnhTbmQ3amFnVkxwY3RNaU94UU84aWVVQ0tMU1dIcHNNQWpPL3paCldNS2Jxb0c4TU5waS91M2ZwNnp6MG1jSENPU3FZc1BVVUcxOWJ1VzhiaXM1WloySVpnQk9iV1NwVHZKMGNuajYKSEtCQUE4MkpsbitsR3dTMU13SURBUUFCCi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLQo=";
@@ -225,6 +227,9 @@ export async function createWooviSubscription(
               woovi_pending_created_at: null,
               woovi_cancel_at_period_end: false,
               woovi_canceled_at: null,
+              woovi_promo_charges_paid: 0,
+              woovi_promo_notice_sent_at: null,
+              woovi_promo_migrated_at: null,
             }
           : {}),
       })
@@ -418,6 +423,9 @@ export async function processWooviEvent(payload: any) {
             woovi_pending_created_at: null,
             woovi_cancel_at_period_end: false,
             woovi_canceled_at: null,
+            woovi_promo_charges_paid: snapshot.pendingPromo ? 1 : 0,
+            woovi_promo_notice_sent_at: null,
+            woovi_promo_migrated_at: null,
           })
           .eq("id", owner.id);
         if (error) throw serviceUnavailable(error.message);
@@ -436,6 +444,7 @@ export async function processWooviEvent(payload: any) {
           })
           .eq("id", owner.id);
         if (error) throw serviceUnavailable(error.message);
+        if (snapshot.pendingColumns) await countPromoCharge(owner.id);
       } else {
         throw badRequest(match.message);
       }
@@ -474,4 +483,135 @@ export async function processWooviEvent(payload: any) {
       .eq("id", eventId);
     throw error;
   }
+}
+
+
+/** Conta cada Pix pago de uma assinatura promocional (base para migrar ao preço cheio). */
+async function countPromoCharge(userId: string) {
+  const { data, error } = await supabaseAdmin
+    .from("users")
+    .select("woovi_promo_months,woovi_promo_charges_paid")
+    .eq("id", userId)
+    .single();
+  if (error || !data?.woovi_promo_months) return;
+  const { error: updateError } = await supabaseAdmin
+    .from("users")
+    .update({ woovi_promo_charges_paid: Number(data.woovi_promo_charges_paid || 0) + 1 })
+    .eq("id", userId);
+  if (updateError) console.error("[Woovi promo counter]", updateError);
+}
+
+const brl = (cents: number) => (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+/**
+ * Rotina diária: avisa quem está perto do fim da oferta promocional e, no fim das
+ * cobranças promocionais, troca a assinatura Woovi pela de preço cheio, sem interromper o acesso.
+ */
+export async function runPromoMigrationSweep(now = new Date()) {
+  if (!ENV.WOOVI_APP_ID) return { skipped: "WOOVI_APP_ID ausente", notified: 0, migrated: 0, failed: 0 };
+
+  const { data: rows, error } = await supabaseAdmin
+    .from("users")
+    .select(
+      "id,name,email,phone,cpf,plan,woovi_status,woovi_current_period_end,woovi_subscription_id,woovi_promo_started_at,woovi_promo_months,woovi_regular_price_cents,woovi_promo_charges_paid,woovi_cancel_at_period_end,woovi_promo_notice_sent_at,woovi_promo_migrated_at",
+    )
+    .not("woovi_promo_months", "is", null)
+    .is("woovi_promo_migrated_at", null)
+    .eq("woovi_status", "active");
+  if (error) {
+    if (isMissingColumnError(error)) return { skipped: "migration 0010 pendente", notified: 0, migrated: 0, failed: 0 };
+    throw serviceUnavailable(error.message);
+  }
+
+  let notified = 0;
+  let migrated = 0;
+  let failed = 0;
+
+  for (const user of rows || []) {
+    const plan = user.plan as PaidPlanKey;
+    const regularCents = Number(user.woovi_regular_price_cents || (plan === "starter" || plan === "pro" ? PLANS[plan].priceMonthly : 0));
+    const action = promoAction(
+      {
+        promoStartedAt: user.woovi_promo_started_at,
+        promoMonths: user.woovi_promo_months,
+        promoChargesPaid: Number(user.woovi_promo_charges_paid || 0),
+        periodEnd: user.woovi_current_period_end,
+        wooviStatus: user.woovi_status,
+        cancelAtPeriodEnd: Boolean(user.woovi_cancel_at_period_end),
+        migratedAt: user.woovi_promo_migrated_at,
+        noticeSentAt: user.woovi_promo_notice_sent_at,
+      },
+      now,
+    );
+
+    try {
+      if (action === "notify") {
+        if (user.email) {
+          await sendEmail({
+            to: user.email,
+            subject: "Sua condição promocional do SindCopilot está terminando",
+            html: `<p>Olá, ${escapeHtml(user.name || "síndico")}!</p><p>As cobranças promocionais do seu plano ${escapeHtml(PLANS[plan]?.name || "")} estão chegando ao fim. A partir do próximo ciclo, a mensalidade passa a ser de <strong>${brl(regularCents)}</strong>, sem nenhuma ação da sua parte e sem interromper o acesso.</p><p>Se preferir não continuar, você pode cancelar em <a href="${ENV.APP_URL}/planos">Planos</a> a qualquer momento.</p><p>Obrigado por estar com a gente desde o início.<br/>Equipe SindCopilot</p>`,
+          });
+        }
+        await supabaseAdmin.from("users").update({ woovi_promo_notice_sent_at: now.toISOString() }).eq("id", user.id);
+        notified += 1;
+        continue;
+      }
+      if (action !== "migrate") continue;
+      if (plan !== "starter" && plan !== "pro") continue;
+
+      const taxID = onlyDigits(user.cpf);
+      const phone = onlyDigits(user.phone);
+      const periodEnd = user.woovi_current_period_end ? new Date(user.woovi_current_period_end) : now;
+      const dayGenerateCharge = Math.min(periodEnd.getUTCDate(), 27);
+      const correlationID = `sindcopilot-${user.id}-${crypto.randomUUID()}`;
+      const result = await wooviRequest<any>("/api/v1/subscriptions", {
+        method: "POST",
+        body: JSON.stringify({
+          value: regularCents,
+          name: `SindCopilot ${PLANS[plan].name}`,
+          comment: `SindCopilot ${PLANS[plan].name}`,
+          dayGenerateCharge,
+          frequency: "MONTHLY",
+          type: "RECURRENT",
+          correlationID,
+          customer: {
+            name: user.name,
+            email: user.email,
+            phone: phone.startsWith("55") ? phone : `55${phone}`,
+            taxID,
+            correlationID: user.id,
+          },
+        }),
+      });
+      const subscriptionId = result?.subscription?.globalID;
+      if (!subscriptionId) throw new Error("Woovi não retornou a nova assinatura");
+
+      const { error: updateError } = await supabaseAdmin
+        .from("users")
+        .update({
+          woovi_subscription_id: subscriptionId,
+          woovi_subscription_correlation_id: correlationID,
+          woovi_subscription_value_cents: regularCents,
+          woovi_promo_migrated_at: now.toISOString(),
+          woovi_promo_started_at: null,
+          woovi_promo_months: null,
+          woovi_regular_price_cents: null,
+        })
+        .eq("id", user.id);
+      if (updateError) {
+        await cancelSubscriptionsQuietly([subscriptionId], "promo-rollback");
+        throw new Error(updateError.message);
+      }
+      if (user.woovi_subscription_id && user.woovi_subscription_id !== subscriptionId) {
+        await cancelSubscriptionsQuietly([user.woovi_subscription_id], "promo-end");
+      }
+      migrated += 1;
+    } catch (sweepError) {
+      failed += 1;
+      console.error(`[Promo sweep] ${user.id}`, sweepError);
+    }
+  }
+
+  return { notified, migrated, failed };
 }

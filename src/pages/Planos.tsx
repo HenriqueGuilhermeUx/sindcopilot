@@ -19,6 +19,7 @@ import {
 import { CheckCircle2, Loader2, Crown, Sparkles, QrCode, ShieldCheck, ArrowUpRight } from "lucide-react";
 import { toast } from "sonner";
 import { apiUrl } from "@/lib/runtime";
+import { PLANS } from "@/shared/plans";
 import { CONTACT_EMAIL, PLAN_CATALOG, formatBRL, pricePerCondominium } from "@/shared/plan-catalog";
 
 function formatDate(value?: string | null) {
@@ -81,12 +82,12 @@ export default function Planos() {
   return <div className="min-h-screen bg-slate-50 py-12 px-4"><div className="max-w-5xl mx-auto">
     <div className="text-center mb-10">
       <h1 className="text-3xl font-bold text-slate-900 mb-3">Escolha seu plano</h1>
-      <p className="text-slate-600">{currentPlan !== "free" ? <span className="flex items-center justify-center gap-2"><Crown className="h-4 w-4 text-amber-500"/>Você está no plano <Badge variant="secondary">{currentLabel}</Badge>{isPaid && periodEnd && !billing.data?.cancelAtPeriodEnd && <span className="text-sm text-slate-500">· renova em {periodEnd}</span>}</span> : <>A partir de <strong>R$ {formatBRL(pricePerCondominium("starter"))} por condomínio/mês</strong> — menos que uma hora de consultoria.</>}</p>
+      <p className="text-slate-600">{currentPlan !== "free" ? <span className="flex items-center justify-center gap-2"><Crown className="h-4 w-4 text-amber-500"/>Você está no plano <Badge variant="secondary">{currentLabel}</Badge>{isPaid && billing.data?.valueCents ? <span className="text-sm text-slate-500">· R$ {formatBRL(Number(billing.data.valueCents))}/mês</span> : null}{isPaid && periodEnd && !billing.data?.cancelAtPeriodEnd && <span className="text-sm text-slate-500">· renova em {periodEnd}</span>}</span> : <>A partir de <strong>R$ {formatBRL(pricePerCondominium("starter"))} por condomínio/mês</strong> — menos que uma hora de consultoria.</>}</p>
       {wooviStatus === "pending" && <div className="mt-4 inline-flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-800"><QrCode className="h-4 w-4"/>Assinatura criada. Aguardando o primeiro pagamento Pix.</div>}
       {billing.data?.pendingPlan && <div className="mt-4 inline-flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-4 py-2 text-sm text-blue-800"><ArrowUpRight className="h-4 w-4"/>Troca para o plano {billing.data.pendingPlan === "pro" ? "Pro" : "Starter"} aguardando o primeiro Pix. Seu plano atual segue ativo.</div>}
       {billing.data?.cancelAtPeriodEnd && <div className="mt-4 inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm text-slate-700">Assinatura cancelada. Acesso garantido{periodEnd ? ` até ${periodEnd}` : " até o fim do período pago"}. Você pode reativar quando quiser.</div>}
     </div>
-    {promoActive && <div className="mb-8 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-center"><p className="font-semibold text-emerald-900">Oferta do parceiro {partnerOffer.code}: Starter de R$ 79,90 por R$ 49,90/mês durante 12 meses</p><p className="mt-1 text-sm text-emerald-800">Condição exclusiva para os primeiros {partnerOffer.campaign.maxRedemptions} clientes da campanha. Restam {partnerOffer.campaign.remaining}.</p></div>}
+    {promoActive && <div className="mb-8 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-center"><p className="font-semibold text-emerald-900">Oferta do parceiro {partnerOffer.code}: Starter de R$ {formatBRL(PLANS.starter.priceMonthly)} por R$ 49,90/mês durante 12 meses; depois, preço regular automaticamente</p><p className="mt-1 text-sm text-emerald-800">Condição exclusiva para os primeiros {partnerOffer.campaign.maxRedemptions} clientes da campanha. Restam {partnerOffer.campaign.remaining}.</p></div>}
     <div className="grid md:grid-cols-3 gap-8">{PLAN_CATALOG.map(plan => {
       const isCurrent = currentPlan === plan.key;
       const reactivate = isCurrent && billing.data?.cancelAtPeriodEnd;

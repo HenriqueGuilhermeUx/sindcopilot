@@ -1,4 +1,5 @@
--- SindCopilot — trocas de plano sem cobrança duplicada e cancelamento pelo próprio cliente.
+-- SindCopilot — trocas de plano sem cobrança duplicada, cancelamento pelo próprio cliente
+-- e migração automática da oferta promocional (12 meses) para o preço cheio.
 -- Idempotente: pode ser executada mais de uma vez.
 
 alter table public.users
@@ -9,7 +10,10 @@ alter table public.users
   add column if not exists woovi_pending_promo boolean not null default false,
   add column if not exists woovi_pending_created_at timestamptz,
   add column if not exists woovi_cancel_at_period_end boolean not null default false,
-  add column if not exists woovi_canceled_at timestamptz;
+  add column if not exists woovi_canceled_at timestamptz,
+  add column if not exists woovi_promo_charges_paid integer not null default 0,
+  add column if not exists woovi_promo_notice_sent_at timestamptz,
+  add column if not exists woovi_promo_migrated_at timestamptz;
 
 alter table public.users drop constraint if exists users_woovi_pending_plan_check;
 alter table public.users

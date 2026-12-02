@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decideCheckout, isMissingColumnError, matchCompletedCharge, nextMonthlyPeriod, type BillingSnapshot } from "./billing-logic";
+import { decideCheckout, isMissingColumnError, matchCompletedCharge, nextMonthlyPeriod, promoAction, type BillingSnapshot } from "./billing-logic";
 
 const now = new Date("2026-12-01T12:00:00Z");
 const future = "2026-12-20T12:00:00Z";
@@ -89,5 +89,39 @@ describe("helpers", () => {
   it("detects missing column errors", () => {
     expect(isMissingColumnError({ code: "42703" })).toBe(true);
     expect(isMissingColumnError({ code: "23505" })).toBe(false);
+  });
+});
+
+describe("promoAction", () => {
+  const base = {
+    promoStartedAt: "2025-12-10T12:00:00Z",
+    promoMonths: 12,
+    promoChargesPaid: 11,
+    periodEnd: "2026-12-10T12:00:00Z",
+    wooviStatus: "active",
+    cancelAtPeriodEnd: false,
+    migratedAt: null,
+    noticeSentAt: null,
+  };
+
+  it("does nothing early in the promotion", () => {
+    expect(promoAction({ ...base, promoStartedAt: "2026-06-01T12:00:00Z" }, now)).toBe("none");
+  });
+
+  it("notifies about ten days before the promotion ends", () => {
+    expect(promoAction({ ...base, periodEnd: "2026-12-20T12:00:00Z" }, now)).toBe("notify");
+  });
+
+  it("migrates when the promotion ends and the cycle is about to renew", () => {
+    expect(promoAction({ ...base, promoStartedAt: "2025-12-04T12:00:00Z", periodEnd: "2026-12-04T12:00:00Z" }, now)).toBe("migrate");
+  });
+
+  it("migrates after all promotional charges were paid", () => {
+    expect(promoAction({ ...base, promoChargesPaid: 12, periodEnd: "2026-12-03T12:00:00Z", noticeSentAt: "2026-11-30T12:00:00Z" }, now)).toBe("migrate");
+  });
+
+  it("never migrates canceled or already migrated subscriptions", () => {
+    expect(promoAction({ ...base, promoChargesPaid: 12, periodEnd: "2026-12-03T12:00:00Z", cancelAtPeriodEnd: true }, now)).toBe("none");
+    expect(promoAction({ ...base, promoChargesPaid: 12, periodEnd: "2026-12-03T12:00:00Z", migratedAt: "2026-12-01T00:00:00Z" }, now)).toBe("none");
   });
 });

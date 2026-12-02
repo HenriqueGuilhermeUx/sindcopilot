@@ -89,3 +89,48 @@ export function isMissingColumnError(error: { code?: string; message?: string } 
   if (!error) return false;
   return error.code === "42703" || error.code === "PGRST204" || /column .* does not exist/i.test(error.message || "");
 }
+
+export type PromoState = {
+  promoStartedAt: string | null;
+  promoMonths: number | null;
+  promoChargesPaid: number;
+  periodEnd: string | null;
+  wooviStatus: string | null;
+  cancelAtPeriodEnd: boolean;
+  migratedAt: string | null;
+  noticeSentAt: string | null;
+};
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Antecedência para trocar a assinatura promocional pela de preço cheio antes do próximo ciclo. */
+export const PROMO_MIGRATION_WINDOW_DAYS = 5;
+/** Antecedência do aviso por e-mail sobre o fim da condição promocional. */
+export const PROMO_NOTICE_WINDOW_DAYS = 10;
+
+export function promoEndsAt(state: Pick<PromoState, "promoStartedAt" | "promoMonths">) {
+  if (!state.promoStartedAt || !state.promoMonths) return null;
+  const end = new Date(state.promoStartedAt);
+  end.setUTCMonth(end.getUTCMonth() + Number(state.promoMonths));
+  return end;
+}
+
+export type PromoAction = "none" | "notify" | "migrate";
+
+/**
+ * Decide o que fazer com uma assinatura promocional (ex.: Fundadores 12 meses):
+ * avisar o cliente e, perto do fim das cobranças promocionais, migrar para o preço cheio.
+ */
+export function promoAction(state: PromoState, now = new Date()): PromoAction {
+  const end = promoEndsAt(state);
+  if (!end || state.migratedAt) return "none";
+  if (state.wooviStatus !== "active" || state.cancelAtPeriodEnd) return "none";
+
+  const allChargesPaid = state.promoChargesPaid >= Number(state.promoMonths);
+  const nearPromoEnd = end.getTime() - now.getTime() <= PROMO_MIGRATION_WINDOW_DAYS * DAY_MS;
+  const periodEnd = state.periodEnd ? new Date(state.periodEnd) : null;
+  const nearCycleEnd = !periodEnd || periodEnd.getTime() - now.getTime() <= PROMO_MIGRATION_WINDOW_DAYS * DAY_MS;
+
+  if ((allChargesPaid || nearPromoEnd) && nearCycleEnd) return "migrate";
+  if (!state.noticeSentAt && end.getTime() - now.getTime() <= PROMO_NOTICE_WINDOW_DAYS * DAY_MS) return "notify";
+  return "none";
+}
