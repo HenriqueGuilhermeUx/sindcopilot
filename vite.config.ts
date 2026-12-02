@@ -1,11 +1,25 @@
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "node:path";
+import type { Plugin } from "vite";
+import { seoBodyHtml, seoJsonLd } from "./src/shared/seo-html";
+
+/** Injeta conteúdo indexável na versão web; o app nativo (Capacitor) não recebe o bloco. */
+function seoPrerender(native: boolean): Plugin {
+  return {
+    name: "sindcopilot-seo-prerender",
+    transformIndexHtml(html) {
+      return html
+        .replace("<!--seo:jsonld-->", native ? "" : seoJsonLd())
+        .replace("<!--seo:body-->", native ? "" : seoBodyHtml());
+    },
+  };
+}
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
   return {
-    plugins: [react()],
+    plugins: [react(), seoPrerender(mode === "native")],
     resolve: { alias: { "@": path.resolve(__dirname, "src") } },
     build: {
       outDir: "dist/client",

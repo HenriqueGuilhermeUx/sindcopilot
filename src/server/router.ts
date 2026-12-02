@@ -7,6 +7,7 @@ import { putDocument, removeDocument, signedUrl } from "./services/storage";
 import { indexLegalDocument, processFinancialDocument, retrieveLegalContext } from "./services/document-ai";
 import { structured } from "./services/openai";
 import { createCheckoutSession, createPortalSession } from "./services/stripe";
+import { cancelWooviSubscription, loadBillingSnapshot } from "./services/woovi";
 import { PLANS } from "../shared/plans";
 import { sendEmail, escapeHtml } from "./services/email";
 import { ENV } from "./core/env";
@@ -44,9 +45,11 @@ export const appRouter = router({
     status: protectedProcedure.query(async({ctx})=>{
       const ent=await getEntitlements(ctx.user.accountOwnerId);
       const profile:any=await db.getProfile(ctx.user.accountOwnerId);
-      return {plan:ent.effectivePlan,storedPlan:ent.storedPlan,trialEndsAt:ent.trialEndsAt,stripeStatus:ent.stripeStatus,maxCondominiums:ent.limits.maxCondominiums,maxAssistants:ent.limits.maxAssistants,limits:ent.limits,usage:ent.usage,stripeCustomerId:profile.stripeCustomerId,stripeSubscriptionId:profile.stripeSubscriptionId};
+      const snapshot=await loadBillingSnapshot(ctx.user.accountOwnerId);
+      return {plan:ent.effectivePlan,storedPlan:ent.storedPlan,trialEndsAt:ent.trialEndsAt,stripeStatus:ent.stripeStatus,maxCondominiums:ent.limits.maxCondominiums,maxAssistants:ent.limits.maxAssistants,limits:ent.limits,usage:ent.usage,stripeCustomerId:profile.stripeCustomerId,stripeSubscriptionId:profile.stripeSubscriptionId,periodEnd:snapshot.periodEnd,hasSubscription:Boolean(snapshot.subscriptionId),cancelAtPeriodEnd:snapshot.cancelAtPeriodEnd,pendingPlan:snapshot.pendingPlan,valueCents:snapshot.subscriptionValueCents};
     }),
-    checkout: ownerProcedure.input(z.object({plan:z.enum(["starter","pro"]),referralCode:z.string().max(50).optional()})).mutation(async({ctx,input})=>{const session=await createCheckoutSession(ctx.user.id,ctx.user.email||"",ctx.user.name,input.plan,input.referralCode||null);return{url:session.url,priceCents:session.priceCents,promoApplied:session.promoApplied}}),
+    checkout: ownerProcedure.input(z.object({plan:z.enum(["starter","pro"]),referralCode:z.string().max(50).optional()})).mutation(async({ctx,input})=>{const session=await createCheckoutSession(ctx.user.id,ctx.user.email||"",ctx.user.name,input.plan,input.referralCode||null);return{url:session.url,priceCents:session.priceCents,promoApplied:session.promoApplied,switchPending:session.switchPending}}),
+    cancel: ownerProcedure.input(z.object({reason:z.string().max(1000).optional()}).optional()).mutation(async({ctx,input})=>{const result=await cancelWooviSubscription(ctx.user.id,input?.reason||null);await db.createActivity(access(ctx),{type:"subscription_canceled",title:"Assinatura cancelada pelo titular"}).catch(()=>undefined);return result}),
     portal: ownerProcedure.mutation(async({ctx})=>{const profile:any=await db.getProfile(ctx.user.id);if(!profile.stripeCustomerId)throw badRequest("Nenhuma assinatura encontrada");const session=await createPortalSession(profile.stripeCustomerId);return{url:session.url}}),
   }),
 

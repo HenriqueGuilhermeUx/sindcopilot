@@ -46,7 +46,11 @@ No **SQL Editor**, execute nesta ordem:
 ```text
 supabase/migrations/0001_initial.sql
 supabase/migrations/0002_replace_stripe_with_woovi.sql
+...
+supabase/migrations/0010_billing_plan_changes.sql
 ```
+
+Execute todas as migrations em ordem numérica. A `0010` habilita troca de plano sem cobrança dupla e o cancelamento pelo próprio cliente; sem ela, o sistema continua funcionando, mas bloqueia a troca de plano de quem já tem assinatura ativa.
 
 A segunda migration é idempotente e também atualiza instalações que tenham usado a versão anterior.
 

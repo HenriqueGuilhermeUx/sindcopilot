@@ -9,7 +9,7 @@ import { appRouter } from "./router";
 import { createContext } from "./core/context";
 import { ENV } from "./core/env";
 import { supabaseAdmin } from "./core/supabase";
-import { checkWooviBillingHealth, processWooviEvent, verifyWooviWebhook } from "./services/woovi";
+import { checkWooviBillingHealth, loadBillingSnapshot, processWooviEvent, verifyWooviWebhook } from "./services/woovi";
 import { cancelAccountSubscription } from "./services/account-subscription";
 import { runComplianceSweep } from "./services/compliance";
 import { fieldVisitsRouter } from "./visits-api";
@@ -111,7 +111,7 @@ app.post("/api/woovi/webhook", express.raw({ type: "application/json" }), async 
     return res.status(200).json({ received: true });
   } catch (error: any) {
     console.error("[Woovi webhook]", error);
-    return res.status(400).send(error?.message || "Webhook inválido");
+    return res.status(400).send("Webhook inválido");
   }
 });
 
@@ -157,6 +157,16 @@ app.delete("/api/account", async (req, res) => {
           error:
             "Não foi possível cancelar sua assinatura antes da exclusão. Tente novamente ou contate o suporte para evitar novas cobranças.",
         });
+      }
+    }
+
+    if (ownerId === userId) {
+      // Uma troca de plano ainda não paga também gera cobranças: encerra antes de excluir.
+      try {
+        const snapshot = await loadBillingSnapshot(userId);
+        if (snapshot.pendingSubscriptionId) await cancelAccountSubscription(snapshot.pendingSubscriptionId);
+      } catch (error) {
+        console.error("[Account deletion pending subscription]", error);
       }
     }
 

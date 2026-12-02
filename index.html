@@ -3,7 +3,20 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="description" content="SindCopilot — centro de comando e aplicativo de campo para síndicos profissionais." />
+    <title>SindCopilot — Software para síndico profissional com IA e app de vistoria</title>
+    <meta name="description" content="Gerencie todos os seus condomínios em um só lugar: agenda de compliance (AVCB, seguro, dedetização), assistente de convenções com IA, OCR de notas e Modo Visita offline no celular. Teste grátis por 7 dias." />
+    <link rel="canonical" href="https://sindcopilot.com/" />
+    <meta name="robots" content="index,follow,max-image-preview:large" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="pt_BR" />
+    <meta property="og:site_name" content="SindCopilot" />
+    <meta property="og:title" content="SindCopilot — todos os seus condomínios em uma única operação" />
+    <meta property="og:description" content="Compliance, documentos, IA e vistoria no celular para síndicos profissionais. Teste grátis por 7 dias, sem cartão." />
+    <meta property="og:url" content="https://sindcopilot.com/" />
+    <meta property="og:image" content="https://sindcopilot.com/app-icon-512.png" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="SindCopilot — software para síndico profissional" />
+    <meta name="twitter:description" content="Compliance, documentos, IA e vistoria no celular. Teste grátis por 7 dias." />
     <meta name="theme-color" content="#0f2f49" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -13,10 +26,15 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/app-icon-512.png" type="image/png" />
     <link rel="apple-touch-icon" href="/app-icon-512.png" />
-    <title>SindCopilot</title>
+    <script>
+      // Em rotas internas, esconde o conteúdo de SEO da landing até o React montar.
+      if (location.pathname !== "/") document.documentElement.classList.add("app-route");
+    </script>
+    <style>html.app-route .seo-prerender{display:none}</style>
+    <!--seo:jsonld-->
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><!--seo:body--></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

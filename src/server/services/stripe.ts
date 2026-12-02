@@ -16,6 +16,7 @@ export async function createCheckoutSession(
     url: result.paymentLinkUrl || `${ENV.APP_URL}/planos?woovi=pending`,
     priceCents: result.priceCents,
     promoApplied: result.promoApplied,
+    switchPending: result.switchPending,
   };
 }
 
