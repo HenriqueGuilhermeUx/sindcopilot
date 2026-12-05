@@ -31,6 +31,15 @@ import {
   type SignerState,
 } from "./services/signature-logic";
 import { buildManifestPdf } from "./services/signature-manifest";
+import {
+  cancelDocWalletRequest,
+  createDocWalletRequest,
+  docwalletModes,
+  friendlyDocWalletError,
+  getDocWalletRequest,
+  requestStatusFromDocWallet,
+  signerStatusFromDocWallet,
+} from "./services/signature-docwallet";
 
 type AuthRequest = Request & { signatureUser?: ContextUser };
 class HttpError extends Error { constructor(public status: number, message: string) { super(message); } }
@@ -245,7 +254,113 @@ const createSchema = z.object({
     role: z.enum(SIGNER_ROLES).default("outro"),
     signOrder: z.number().int().min(1).max(50).optional(),
   })).min(1).max(20),
+  /** sindcopilot = fluxo próprio; docwallet = DocWallet (eletrônica ou ICP-Brasil). */
+  provider: z.enum(["sindcopilot", "docwallet"]).default("sindcopilot"),
+  mode: z.enum(["electronic", "icp_brasil"]).default("electronic"),
+  humanConfirmed: z.boolean().default(false),
 });
+
+const DOCWALLET_MIME = new Set(["application/pdf", "image/png", "image/jpeg"]);
+
+function sendDocWalletError(res: Response, error: any) {
+  if (error instanceof HttpError) return sendError(res, error);
+  const friendly = friendlyDocWalletError(error);
+  console.error("[Signatures DocWallet]", error?.code || error?.message || error);
+  return res.status(friendly.status).json({ error: friendly.message, needsConnection: friendly.needsConnection });
+}
+
+/** Busca o status na DocWallet e grava aqui (status do pedido e de cada signatário). */
+async function syncDocWallet(req: Request, request: any) {
+  if (request.provider !== "docwallet" || !request.external_signature_id) return null;
+  if (!["pending"].includes(request.status)) return null;
+  const sig = await getDocWalletRequest(req, String(request.external_signature_id));
+  const signers = await loadSigners(Number(request.id));
+  const byEmail = new Map(sig.parties.map((p) => [p.email, p]));
+  for (const signer of signers) {
+    const party = byEmail.get(String(signer.email).toLowerCase());
+    if (!party) continue;
+    const status = signerStatusFromDocWallet(party.status);
+    if (status !== signer.status) {
+      await supabaseAdmin.from("signature_signers").update({
+        status,
+        signed_at: status === "signed" ? party.signedAt || new Date().toISOString() : signer.signed_at,
+        declined_at: status === "declined" ? new Date().toISOString() : signer.declined_at,
+      }).eq("id", signer.id);
+      if (status === "signed" || status === "declined") await logEvent(Number(request.id), status, null, Number(signer.id), { provider: "docwallet" });
+    }
+  }
+  const next = requestStatusFromDocWallet(sig);
+  const patch: Record<string, unknown> = { external_status: sig.icpStatus ? `${sig.status}/${sig.icpStatus}` : sig.status, external_synced_at: new Date().toISOString() };
+  if (next !== request.status) {
+    patch.status = next;
+    if (next === "completed") patch.completed_at = new Date().toISOString();
+    if (next === "cancelled") patch.cancelled_at = new Date().toISOString();
+    await logEvent(Number(request.id), next, null, null, { provider: "docwallet" });
+  }
+  await supabaseAdmin.from("signature_requests").update(patch).eq("id", request.id);
+  Object.assign(request, patch);
+  return sig;
+}
+
+async function createViaDocWallet(req: AuthRequest, res: Response, u: ContextUser, input: z.infer<typeof createSchema>, document: any, bytes: Buffer) {
+  const mimeType = String(document.mimeType || "application/pdf").toLowerCase();
+  if (!DOCWALLET_MIME.has(mimeType)) throw new HttpError(400, "Para assinar pela DocWallet, o documento precisa ser PDF, JPG ou PNG.");
+  if (input.mode === "icp_brasil" && !input.humanConfirmed) throw new HttpError(400, "Confirme que os signatários usarão certificado digital ICP-Brasil.");
+  const title = input.title || document.title || document.fileName;
+  let created;
+  try {
+    created = await createDocWalletRequest(req, {
+      fileName: document.fileName || `${title}.pdf`,
+      mimeType,
+      bytes,
+      title,
+      parties: input.signers.map((s) => ({ name: s.name, email: s.email })),
+      mode: input.mode,
+      humanConfirmed: input.humanConfirmed,
+    });
+  } catch (error) { return sendDocWalletError(res, error); }
+
+  const { data: request, error } = await supabaseAdmin.from("signature_requests").insert({
+    user_id: u.accountOwnerId,
+    condominium_id: document.condominiumId,
+    document_id: input.documentId,
+    created_by: u.id,
+    title,
+    message: input.message || null,
+    sequential: false,
+    document_sha256: sha256(bytes),
+    document_file_name: document.fileName,
+    expires_at: new Date(Date.now() + input.expiresInDays * 86_400_000).toISOString(),
+    provider: "docwallet",
+    signature_mode: input.mode,
+    external_document_id: created.documentId,
+    external_signature_id: created.signature.id,
+    external_status: created.signature.status,
+    external_synced_at: new Date().toISOString(),
+  }).select("*").single();
+  if (error || !request) throw new HttpError(500, error?.message || "A DocWallet criou a assinatura, mas não conseguimos registrar aqui. Avise o suporte.");
+  await logEvent(Number(request.id), "created", req, null, { provider: "docwallet", mode: input.mode, documentSha256: request.document_sha256, signers: input.signers.length });
+
+  // Signatários só para acompanhamento: o link e a evidência são da DocWallet (token local nunca é emitido).
+  const rows = input.signers.map((s, index) => ({
+    request_id: request.id,
+    name: s.name,
+    email: s.email,
+    phone: s.phone || null,
+    cpf: s.cpf ? onlyDigits(s.cpf) : null,
+    role: s.role,
+    sign_order: index + 1,
+    token_hash: newSignerToken().tokenHash,
+    token_expires_at: request.expires_at,
+  }));
+  const { data: signers, error: signersError } = await supabaseAdmin.from("signature_signers").insert(rows).select("*");
+  if (signersError || !signers) throw new HttpError(500, signersError?.message || "Falha ao cadastrar signatários");
+  const urlByEmail = new Map(created.signature.parties.map((p) => [p.email, p.url]));
+  const links = signers.map((s: any) => ({ signerId: Number(s.id), name: s.name, phone: s.phone, link: urlByEmail.get(String(s.email).toLowerCase()) || null }));
+  const label = input.mode === "icp_brasil" ? "ICP-Brasil" : "DocWallet";
+  await db.createActivity(access(u), { condominiumId: document.condominiumId, type: "signature_requested", title: `Assinatura ${label} solicitada: "${title}"` });
+  return res.status(201).json({ id: Number(request.id), links, provider: "docwallet", mode: input.mode, icpStatus: created.signature.icpStatus });
+}
 
 export const signaturesRouter = Router();
 
@@ -430,6 +545,8 @@ signaturesRouter.get("/", requireUser, async (req: AuthRequest, res) => {
       documentId: Number(r.document_id),
       status: r.status === "pending" && new Date(r.expires_at).getTime() < Date.now() ? "expired" : r.status,
       sequential: r.sequential,
+      provider: r.provider || "sindcopilot",
+      signatureMode: r.signature_mode || "electronic",
       expiresAt: r.expires_at,
       completedAt: r.completed_at,
       createdAt: r.created_at,
@@ -439,9 +556,27 @@ signaturesRouter.get("/", requireUser, async (req: AuthRequest, res) => {
   } catch (error) { return sendError(res, error); }
 });
 
+signaturesRouter.get("/docwallet/modes", requireUser, async (req: AuthRequest, res) => {
+  try {
+    return res.json({ modes: await docwalletModes(req) });
+  } catch (error) { return sendDocWalletError(res, error); }
+});
+
 signaturesRouter.get("/:id", requireUser, async (req: AuthRequest, res) => {
   try {
     const request = await loadRequest(user(req), Number(req.params.id));
+    let externalLinks: Record<number, string> = {};
+    let syncError: string | null = null;
+    if (request.provider === "docwallet") {
+      try {
+        const sig = await syncDocWallet(req, request) || (request.external_signature_id ? await getDocWalletRequest(req, String(request.external_signature_id)) : null);
+        if (sig) {
+          const signersNow = await loadSigners(Number(request.id));
+          const urlByEmail = new Map(sig.parties.map((p) => [p.email, p.url]));
+          externalLinks = Object.fromEntries(signersNow.map((s) => [Number(s.id), urlByEmail.get(String(s.email).toLowerCase()) || ""]).filter(([, url]) => url));
+        }
+      } catch (error) { syncError = friendlyDocWalletError(error).message; }
+    }
     const signers = await loadSigners(Number(request.id));
     const { data: events } = await supabaseAdmin.from("signature_events").select("*").eq("request_id", request.id).order("created_at");
     const nameById = new Map(signers.map((s) => [Number(s.id), s.name]));
@@ -459,6 +594,11 @@ signaturesRouter.get("/:id", requireUser, async (req: AuthRequest, res) => {
       completedAt: request.completed_at,
       manifestStatus: request.manifest_status,
       manifestUrl: request.manifest_file_key ? await signedUrl(request.manifest_file_key).catch(() => null) : null,
+      provider: request.provider || "sindcopilot",
+      signatureMode: request.signature_mode || "electronic",
+      externalStatus: request.external_status || null,
+      externalLinks,
+      syncError,
       signers: signers.map(publicSigner),
       events: (events || []).map((e: any) => ({ id: Number(e.id), type: e.type, at: e.created_at, who: e.signer_id ? nameById.get(Number(e.signer_id)) || null : null })),
     });
@@ -480,6 +620,7 @@ signaturesRouter.post("/", requireUser, async (req: AuthRequest, res) => {
     if (!SIGNABLE_TYPES.includes(document.type)) throw new HttpError(400, "Este tipo de documento não vai para assinatura (notas, boletos etc.).");
     const bytes = await downloadDocument(document.fileKey);
     const managerName = u.name || "A gestão do condomínio";
+    if (input.provider === "docwallet") return await createViaDocWallet(req, res, u, input, document, bytes);
     const { data: request, error } = await supabaseAdmin.from("signature_requests").insert({
       user_id: u.accountOwnerId,
       condominium_id: document.condominiumId,
@@ -525,6 +666,16 @@ signaturesRouter.post("/:id/signers/:signerId/remind", requireUser, async (req: 
     const u = user(req);
     const request = await loadRequest(u, Number(req.params.id), true);
     if (request.status !== "pending") throw new HttpError(409, "A solicitação não está mais aberta.");
+    if (request.provider === "docwallet") {
+      const signer = (await loadSigners(Number(request.id))).find((s) => Number(s.id) === Number(req.params.signerId));
+      if (!signer) throw new HttpError(404, "Signatário não encontrado");
+      try {
+        const sig = await getDocWalletRequest(req, String(request.external_signature_id));
+        const party = sig.parties.find((p) => p.email === String(signer.email).toLowerCase());
+        if (!party?.url) throw new HttpError(409, "A DocWallet ainda não liberou o link deste signatário.");
+        return res.json({ link: party.url, phone: signer.phone });
+      } catch (error) { return sendDocWalletError(res, error); }
+    }
     if (new Date(request.expires_at).getTime() < Date.now()) throw new HttpError(410, "Prazo encerrado. Crie uma nova solicitação.");
     const signers = await loadSigners(Number(request.id));
     const signer = signers.find((s) => Number(s.id) === Number(req.params.signerId));
@@ -541,6 +692,10 @@ signaturesRouter.post("/:id/cancel", requireUser, async (req: AuthRequest, res) 
     const u = user(req);
     const request = await loadRequest(u, Number(req.params.id), true);
     if (request.status !== "pending") throw new HttpError(409, "Só é possível cancelar solicitações em andamento.");
+    if (request.provider === "docwallet" && request.external_signature_id) {
+      try { await cancelDocWalletRequest(req, String(request.external_signature_id)); }
+      catch (error) { return sendDocWalletError(res, error); }
+    }
     await supabaseAdmin.from("signature_requests").update({ status: "cancelled", cancelled_at: new Date().toISOString() }).eq("id", request.id);
     await logEvent(Number(request.id), "cancelled", req);
     return res.json({ success: true });
@@ -550,6 +705,7 @@ signaturesRouter.post("/:id/cancel", requireUser, async (req: AuthRequest, res) 
 signaturesRouter.post("/:id/manifest", requireUser, async (req: AuthRequest, res) => {
   try {
     const request = await loadRequest(user(req), Number(req.params.id), true);
+    if (request.provider === "docwallet") throw new HttpError(409, "Nas assinaturas DocWallet o documento assinado e as evidências ficam na DocWallet.");
     if (request.status !== "completed") throw new HttpError(409, "O manifesto sai quando todos assinarem.");
     await generateManifest(Number(request.id));
     return res.json({ success: true });
