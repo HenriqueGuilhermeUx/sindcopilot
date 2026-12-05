@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Ban, CheckCircle2, Clock, Copy, Download, Eye, FileSignature, Loader2, MessageCircle, Plus, RefreshCw, Send, Trash2, UserPlus, XCircle } from "lucide-react";
+import { Ban, BadgeCheck, CheckCircle2, Clock, Copy, Download, Eye, FileSignature, Loader2, MessageCircle, Plus, RefreshCw, Send, Trash2, UserPlus, XCircle } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -17,11 +17,14 @@ import {
   STATUS_LABEL,
   cancelSignature,
   createSignature,
+  listDocWalletModes,
+  openNexOfficeHandoff,
   getSignature,
   listSignatures,
   regenerateManifest,
   remindSigner,
   whatsappLink,
+  type DocWalletMode,
   type NewSigner,
   type SignatureDetail,
   type SignatureListItem,
@@ -100,6 +103,7 @@ export default function Assinaturas() {
                     <p className="truncate text-sm font-medium">{item.title}</p>
                     <Badge variant="outline" className={statusTone[item.status]}>{STATUS_LABEL[item.status]}</Badge>
                     {item.sequential && <Badge variant="secondary">Em ordem</Badge>}
+                    {item.provider === "docwallet" && <Badge variant="secondary">{item.signatureMode === "icp_brasil" ? "ICP-Brasil" : "DocWallet"}</Badge>}
                   </div>
                   <div className="mt-1 flex flex-wrap gap-x-4 text-xs text-muted-foreground">
                     <span>{item.condominiumName}</span>
@@ -139,6 +143,18 @@ function NewSignatureDialog({ open, initialDocumentId, onClose, onCreated }: { o
   const [busy, setBusy] = useState(false);
   const [links, setLinks] = useState<Array<{ name: string; phone: string | null; link: string | null }> | null>(null);
   const [createdId, setCreatedId] = useState<number | null>(null);
+  // "simple" = fluxo próprio; "docwallet" e "icp" = pela DocWallet.
+  const [kind, setKind] = useState<"simple" | "docwallet" | "icp">("simple");
+  const [icpConfirmed, setIcpConfirmed] = useState(false);
+  const [dwModes, setDwModes] = useState<DocWalletMode[] | null>(null);
+  const [dwError, setDwError] = useState<{ message: string; needsConnection: boolean } | null>(null);
+  const [created, setCreated] = useState<"simple" | "docwallet" | "icp">("simple");
+
+  useEffect(() => {
+    if (!open || dwModes || dwError) return;
+    listDocWalletModes().then((r) => setDwModes(r.modes)).catch((e: any) => setDwError({ message: e.message, needsConnection: e.needsConnection === true }));
+  }, [open, dwModes, dwError]);
+  const dwAvailable = (id: string) => Boolean(dwModes?.find((m) => m.id === id && m.available));
 
   useEffect(() => {
     if (!open || !initialDocumentId || !allDocs) return;
@@ -148,7 +164,7 @@ function NewSignatureDialog({ open, initialDocumentId, onClose, onCreated }: { o
 
   const docs = (allDocs || []).filter((d: any) => SIGNABLE.has(d.type) && (!condoId || String(d.condominiumId) === condoId));
 
-  const reset = () => { setDocumentId(""); setTitle(""); setMessage(""); setSigners([emptySigner()]); setSequential(false); setLinks(null); setCreatedId(null); };
+  const reset = () => { setDocumentId(""); setTitle(""); setMessage(""); setSigners([emptySigner()]); setSequential(false); setLinks(null); setCreatedId(null); setKind("simple"); setIcpConfirmed(false); };
   const close = () => { if (createdId) onCreated(createdId); reset(); onClose(); };
 
   const update = (index: number, patch: Partial<NewSigner>) => setSigners((list) => list.map((s, i) => (i === index ? { ...s, ...patch } : s)));
@@ -162,6 +178,7 @@ function NewSignatureDialog({ open, initialDocumentId, onClose, onCreated }: { o
     if (!documentId) return toast.error("Escolha o documento.");
     const clean = signers.filter((s) => s.name.trim() || s.email.trim());
     if (!clean.length) return toast.error("Inclua pelo menos um signatário.");
+    if (kind === "icp" && !icpConfirmed) return toast.error("Confirme que cada signatário tem certificado digital ICP-Brasil.");
     setBusy(true);
     try {
       const result = await createSignature({
@@ -169,13 +186,18 @@ function NewSignatureDialog({ open, initialDocumentId, onClose, onCreated }: { o
         title: title || undefined,
         message: message || undefined,
         expiresInDays: Number(days) || 15,
-        sequential,
+        sequential: kind === "simple" ? sequential : false,
         signers: clean.map((s) => ({ ...s, phone: s.phone || undefined, cpf: s.cpf || undefined })),
+        provider: kind === "simple" ? "sindcopilot" : "docwallet",
+        mode: kind === "icp" ? "icp_brasil" : "electronic",
+        humanConfirmed: kind === "icp" ? icpConfirmed : false,
       });
       setCreatedId(result.id);
       setLinks(result.links);
-      toast.success("Solicitação criada. Os convites foram enviados por e-mail.");
-    } catch (error) {
+      setCreated(kind);
+      toast.success(kind === "simple" ? "Solicitação criada. Os convites foram enviados por e-mail." : "Solicitação criada na DocWallet.");
+    } catch (error: any) {
+      if (error?.needsConnection) setDwError({ message: error.message, needsConnection: true });
       toast.error((error as Error).message);
     } finally { setBusy(false); }
   }
@@ -186,11 +208,15 @@ function NewSignatureDialog({ open, initialDocumentId, onClose, onCreated }: { o
         <DialogHeader><DialogTitle>{links ? "Convites enviados" : "Enviar documento para assinatura"}</DialogTitle></DialogHeader>
         {links ? (
           <div className="space-y-3">
-            <p className="text-sm text-muted-foreground">Cada pessoa recebeu o link por e-mail. Se quiser, mande também pelo WhatsApp:</p>
+            <p className="text-sm text-muted-foreground">{created === "simple"
+              ? "Cada pessoa recebeu o link por e-mail. Se quiser, mande também pelo WhatsApp:"
+              : created === "icp"
+                ? "Envie o link de cada pessoa. Ela vai assinar com o certificado digital dela (e-CPF/e-CNPJ A1 ou A3) pela DocWallet."
+                : "Envie o link de cada pessoa. A assinatura e as evidências ficam na DocWallet."}</p>
             {links.map((l) => l.link
               ? <ShareLink key={l.name} name={l.name} phone={l.phone} link={l.link} />
-              : <div key={l.name} className="rounded-lg border p-2 text-sm text-muted-foreground">{l.name} — recebe o link quando chegar a vez dele(a).</div>)}
-            <p className="text-xs text-muted-foreground">Os links são pessoais. Por segurança eles não ficam salvos: para reenviar, use “Lembrar” na solicitação.</p>
+              : <div key={l.name} className="rounded-lg border p-2 text-sm text-muted-foreground">{l.name} — {created === "simple" ? "recebe o link quando chegar a vez dele(a)." : "o link aparece na solicitação assim que a DocWallet liberar."}</div>)}
+            <p className="text-xs text-muted-foreground">Os links são pessoais. Para reenviar, use “Lembrar” na solicitação.</p>
             <Button className="w-full" onClick={close}>Concluir</Button>
           </div>
         ) : (
@@ -210,11 +236,41 @@ function NewSignatureDialog({ open, initialDocumentId, onClose, onCreated }: { o
               </div>
             </div>
             <p className="-mt-2 text-xs text-muted-foreground">Envie o arquivo antes em Documentos (de preferência em PDF). O arquivo enviado é o que vale: guardamos o código de integridade dele.</p>
+            <div className="space-y-1.5">
+              <Label>Tipo de assinatura</Label>
+              <div className="grid gap-2 sm:grid-cols-3">
+                {([
+                  ["simple", "Eletrônica simples", "Link + código por e-mail. Atas, advertências, termos do dia a dia.", true],
+                  ["docwallet", "DocWallet", "Assinatura eletrônica com a trilha de evidências da DocWallet.", dwAvailable("electronic")],
+                  ["icp", "ICP-Brasil", "Certificado digital (e-CPF/e-CNPJ). Contratos com fornecedor, procurações, documentos que exigem validade plena.", dwAvailable("icp_brasil")],
+                ] as const).map(([value, label, hint, available]) => (
+                  <button key={value} type="button" disabled={!available}
+                    onClick={() => setKind(value)}
+                    className={`rounded-xl border p-3 text-left text-sm transition ${kind === value ? "border-cyan-600 bg-cyan-50" : "hover:bg-muted/50"} ${available ? "" : "cursor-not-allowed opacity-50"}`}>
+                    <span className="flex items-center gap-1.5 font-medium">{value === "icp" && <BadgeCheck className="h-4 w-4 text-cyan-700" />}{label}</span>
+                    <span className="mt-1 block text-xs text-muted-foreground">{hint}</span>
+                  </button>
+                ))}
+              </div>
+              {dwError && (
+                <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900">
+                  <span className="flex-1">DocWallet / ICP-Brasil: {dwError.message}</span>
+                  {dwError.needsConnection && <Button size="sm" variant="outline" onClick={() => openNexOfficeHandoff().catch((e) => toast.error(e.message))}>Conectar DocWallet</Button>}
+                </div>
+              )}
+              {kind === "icp" && (
+                <label className="flex items-start gap-2 rounded-lg border p-2 text-xs">
+                  <Switch checked={icpConfirmed} onCheckedChange={setIcpConfirmed} />
+                  <span>Confirmo que cada signatário tem certificado digital ICP-Brasil válido. O certificado e a senha ficam com quem assina: nunca passam pelo SindCopilot. Conta 1 uso da franquia DocWallet.</span>
+                </label>
+              )}
+              {kind !== "simple" && <p className="text-xs text-muted-foreground">Pela DocWallet o arquivo precisa ser PDF, JPG ou PNG, e as pessoas assinam em qualquer ordem.</p>}
+            </div>
             <div className="space-y-1.5"><Label>Título</Label><Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ex.: Ata da AGO de março" /></div>
             <div className="space-y-1.5"><Label>Mensagem (opcional)</Label><Textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={2} placeholder="Vai junto no e-mail de convite" /></div>
             <div className="flex flex-wrap items-center gap-6">
               <div className="flex items-center gap-2"><Label>Prazo</Label><Input className="w-20" type="number" min={1} max={90} value={days} onChange={(e) => setDays(e.target.value)} /><span className="text-sm text-muted-foreground">dias</span></div>
-              <label className="flex items-center gap-2 text-sm"><Switch checked={sequential} onCheckedChange={setSequential} />Assinar na ordem da lista</label>
+              {kind === "simple" && <label className="flex items-center gap-2 text-sm"><Switch checked={sequential} onCheckedChange={setSequential} />Assinar na ordem da lista</label>}
             </div>
 
             <div className="space-y-2">
@@ -240,7 +296,11 @@ function NewSignatureDialog({ open, initialDocumentId, onClose, onCreated }: { o
                   </div>
                 </div>
               ))}
-              <p className="text-xs text-muted-foreground">Ninguém precisa criar conta: cada pessoa recebe um link e confirma a identidade com um código enviado ao e-mail. Se informar o CPF, ele precisa conferir na hora de assinar.</p>
+              <p className="text-xs text-muted-foreground">{kind === "simple"
+                ? "Ninguém precisa criar conta: cada pessoa recebe um link e confirma a identidade com um código enviado ao e-mail. Se informar o CPF, ele precisa conferir na hora de assinar."
+                : kind === "icp"
+                  ? "Cada pessoa recebe um link da DocWallet e assina com o próprio certificado digital."
+                  : "Cada pessoa recebe um link da DocWallet para assinar."}</p>
             </div>
             <Button className="w-full" onClick={() => void submit()} disabled={busy}>{busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}Enviar para assinatura</Button>
           </div>
@@ -281,11 +341,18 @@ function SignatureDetailDialog({ id, onClose, onChanged }: { id: number | null; 
               <Badge variant="outline" className={statusTone[detail.status]}>{STATUS_LABEL[detail.status]}</Badge>
               <span className="text-muted-foreground">{detail.condominiumName}</span>
               {detail.sequential && <Badge variant="secondary">Em ordem</Badge>}
+              {detail.provider === "docwallet" && <Badge variant="secondary">{detail.signatureMode === "icp_brasil" ? "ICP-Brasil · DocWallet" : "DocWallet"}</Badge>}
             </div>
+            {detail.provider === "docwallet" && (
+              <p className="text-xs text-muted-foreground">
+                {detail.syncError ? `Não conseguimos atualizar com a DocWallet agora: ${detail.syncError}` : "Status atualizado com a DocWallet ao abrir esta tela."}
+                {" "}O documento assinado{detail.signatureMode === "icp_brasil" ? " (PAdES, ICP-Brasil)" : ""} e as evidências ficam na DocWallet.
+              </p>
+            )}
             <div className="flex flex-wrap gap-2">
               {detail.documentUrl && <Button size="sm" variant="outline" asChild><a href={detail.documentUrl} target="_blank" rel="noreferrer"><Eye className="mr-1 h-3.5 w-3.5" />Documento</a></Button>}
               {detail.manifestUrl && <Button size="sm" asChild><a href={detail.manifestUrl} target="_blank" rel="noreferrer"><Download className="mr-1 h-3.5 w-3.5" />Manifesto de assinaturas</a></Button>}
-              {detail.status === "completed" && detail.manifestStatus !== "ready" && <Button size="sm" variant="outline" disabled={busy} onClick={() => void act(() => regenerateManifest(detail.id), "Manifesto gerado.")}><RefreshCw className="mr-1 h-3.5 w-3.5" />Gerar manifesto</Button>}
+              {detail.status === "completed" && detail.manifestStatus !== "ready" && detail.provider !== "docwallet" && <Button size="sm" variant="outline" disabled={busy} onClick={() => void act(() => regenerateManifest(detail.id), "Manifesto gerado.")}><RefreshCw className="mr-1 h-3.5 w-3.5" />Gerar manifesto</Button>}
               {detail.status === "pending" && <Button size="sm" variant="outline" className="text-destructive" disabled={busy} onClick={() => { if (confirm("Cancelar esta solicitação? Os links deixam de funcionar.")) void act(() => cancelSignature(detail.id), "Solicitação cancelada."); }}><Ban className="mr-1 h-3.5 w-3.5" />Cancelar</Button>}
             </div>
             <p className="break-all text-xs text-muted-foreground">SHA-256 do arquivo: {detail.documentSha256}</p>
@@ -301,7 +368,7 @@ function SignatureDetailDialog({ id, onClose, onChanged }: { id: number | null; 
                     <p className="text-xs text-muted-foreground">{s.email} · {SIGNER_STATUS_LABEL[s.status]}{s.signedAt ? ` em ${fmt(s.signedAt)}` : ""}{s.declineReason ? ` — “${s.declineReason}”` : ""}</p>
                   </div>
                   {detail.status === "pending" && (s.status === "pending" || s.status === "viewed") && (
-                    <Button size="sm" variant="outline" disabled={busy} onClick={() => void act(async () => { const r = await remindSigner(detail.id, s.id); setShared({ name: s.name, phone: r.phone, link: r.link }); }, "Novo link enviado por e-mail.")}>
+                    <Button size="sm" variant="outline" disabled={busy} onClick={() => void act(async () => { const r = await remindSigner(detail.id, s.id); setShared({ name: s.name, phone: r.phone, link: r.link }); }, detail.provider === "docwallet" ? "Link DocWallet pronto para reenviar." : "Novo link enviado por e-mail.")}>
                       <Send className="mr-1 h-3.5 w-3.5" />Lembrar
                     </Button>
                   )}

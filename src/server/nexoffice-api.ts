@@ -20,7 +20,7 @@ function bearer(req: Request) {
   return authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
 }
 
-async function authenticatedAccount(req: Request) {
+export async function authenticatedAccount(req: Request) {
   const token = bearer(req);
   if (!token) return null;
   const { data: authData, error: authError } = await supabaseAdmin.auth.getUser(token);
@@ -56,7 +56,7 @@ async function authenticatedAccount(req: Request) {
   };
 }
 
-async function nexoffice<T>(path: string, method: "GET" | "POST", body?: unknown): Promise<T> {
+export async function nexoffice<T>(path: string, method: "GET" | "POST", body?: unknown): Promise<T> {
   if (!ENV.NEXOFFICE_BASE_URL || !ENV.NEXOFFICE_INTERNAL_KEY) {
     const error = new Error("nexoffice_not_configured");
     (error as any).status = 503;
@@ -101,7 +101,7 @@ function provisionBody(profile: AccountProfile, owner: AccountProfile, ownerId: 
   };
 }
 
-async function ensureNexOfficeAccount(account: NonNullable<Awaited<ReturnType<typeof authenticatedAccount>>>) {
+export async function ensureNexOfficeAccount(account: NonNullable<Awaited<ReturnType<typeof authenticatedAccount>>>) {
   if (!account.owner.email) throw Object.assign(new Error("account_owner_email_required"), { status: 409 });
   await nexoffice("/v1/platform/provision", "POST", provisionBody(account.owner, account.owner, account.ownerId, "owner"));
   if (account.current.id !== account.ownerId) await nexoffice("/v1/platform/provision", "POST", provisionBody(account.current, account.owner, account.ownerId, account.memberRole));

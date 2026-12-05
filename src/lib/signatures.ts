@@ -30,6 +30,11 @@ export const SIGNER_STATUS_LABEL: Record<string, string> = {
   declined: "Recusou",
 };
 
+export type SignatureProvider = "sindcopilot" | "docwallet";
+export type SignatureMode = "electronic" | "icp_brasil";
+
+export type DocWalletMode = { id: SignatureMode; label: string; available: boolean; description: string };
+
 export type SignatureListItem = {
   id: number;
   title: string;
@@ -38,6 +43,8 @@ export type SignatureListItem = {
   documentId: number;
   status: SignatureStatus;
   sequential: boolean;
+  provider: SignatureProvider;
+  signatureMode: SignatureMode;
   expiresAt: string;
   completedAt: string | null;
   createdAt: string;
@@ -74,6 +81,12 @@ export type SignatureDetail = {
   completedAt: string | null;
   manifestStatus: "not_ready" | "ready" | "failed";
   manifestUrl: string | null;
+  provider: SignatureProvider;
+  signatureMode: SignatureMode;
+  externalStatus: string | null;
+  /** Links DocWallet por signatário (só quando provider = docwallet). */
+  externalLinks: Record<number, string>;
+  syncError: string | null;
   signers: SignatureSigner[];
   events: Array<{ id: number; type: string; at: string; who: string | null }>;
 };
@@ -92,9 +105,22 @@ async function signaturesApi<T>(path: string, init?: RequestInit): Promise<T> {
       ...(init?.headers || {}),
     },
   });
-  const payload = (await response.json().catch(() => ({}))) as T & { error?: string };
-  if (!response.ok) throw new Error(payload.error || "Não foi possível concluir a operação.");
+  const payload = (await response.json().catch(() => ({}))) as T & { error?: string; needsConnection?: boolean };
+  if (!response.ok) throw Object.assign(new Error(payload.error || "Não foi possível concluir a operação."), { needsConnection: payload.needsConnection === true });
   return payload;
+}
+
+export const listDocWalletModes = () => signaturesApi<{ modes: DocWalletMode[] }>("/docwallet/modes");
+
+/** Abre o NexOffice (onde a DocWallet é conectada). */
+export async function openNexOfficeHandoff() {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error("Sua sessão expirou. Entre novamente.");
+  const response = await fetch(apiUrl("/api/nexoffice/handoff"), { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: "{}" });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || !payload?.url) throw new Error("Não foi possível abrir o NexOffice agora.");
+  window.open(String(payload.url), "_blank", "noopener");
 }
 
 export const listSignatures = (condominiumId?: number) =>
@@ -109,7 +135,10 @@ export const createSignature = (input: {
   expiresInDays: number;
   sequential: boolean;
   signers: NewSigner[];
-}) => signaturesApi<{ id: number; links: Array<{ signerId: number; name: string; phone: string | null; link: string | null }> }>("", {
+  provider?: SignatureProvider;
+  mode?: SignatureMode;
+  humanConfirmed?: boolean;
+}) => signaturesApi<{ id: number; provider?: SignatureProvider; mode?: SignatureMode; icpStatus?: string | null; links: Array<{ signerId: number; name: string; phone: string | null; link: string | null }> }>("", {
   method: "POST",
   body: JSON.stringify({ ...input, signers: input.signers.map((s, i) => ({ ...s, signOrder: i + 1 })) }),
 });
