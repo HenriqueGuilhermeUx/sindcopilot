@@ -19,6 +19,8 @@ const Condominios = lazy(() => import("@/pages/Condominios"));
 const CondominioDetail = lazy(() => import("@/pages/CondominioDetail"));
 const Unidade360 = lazy(() => import("@/pages/Unidade360"));
 const Documentos = lazy(() => import("@/pages/Documentos"));
+const Assinaturas = lazy(() => import("@/pages/Assinaturas"));
+const Assinar = lazy(() => import("@/pages/Assinar"));
 const Historico360 = lazy(() => import("@/pages/Historico360"));
 const Compliance = lazy(() => import("@/pages/Compliance"));
 const Notificacoes = lazy(() => import("@/pages/Notificacoes"));
@@ -66,6 +68,7 @@ export default function App() {
               <Route path="/login" component={Login} />
               <Route path="/cadastro" component={Register} />
               <Route path="/convite/:token" component={Invite} />
+              <Route path="/assinar/:token" component={Assinar} />
               <Route path="/termos" component={Termos} />
               <Route path="/privacidade" component={Privacidade} />
               <Route path="/exclusao-de-conta" component={ExclusaoConta} />
@@ -81,6 +84,7 @@ export default function App() {
               <Route path="/condominios/:id">{() => <Private><CondominioDetail /></Private>}</Route>
               <Route path="/condominios">{() => <Private><Condominios /></Private>}</Route>
               <Route path="/documentos">{() => <Private><Documentos /></Private>}</Route>
+              <Route path="/assinaturas">{() => <Private><Assinaturas /></Private>}</Route>
               <Route path="/historico">{() => <Private><Historico360 /></Private>}</Route>
               <Route path="/compliance">{() => <Private><Compliance /></Private>}</Route>
               <Route path="/notificacoes">{() => <Private><Notificacoes /></Private>}</Route>

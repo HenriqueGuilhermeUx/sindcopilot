@@ -3,5 +3,7 @@ Allow: /
 Disallow: /api/
 Disallow: /dashboard
 Disallow: /convite/
+Disallow: /assinar/
+Disallow: /assinaturas
 
 Sitemap: https://sindcopilot.com/sitemap.xml

@@ -18,6 +18,7 @@ import { occurrencesRouter } from "./occurrences-api";
 import { financeRouter } from "./finance-api";
 import { nexofficeRouter } from "./nexoffice-api";
 import { partnersRouter } from "./partners-api";
+import { signaturesRouter } from "./signatures-api";
 import { provisionReviewAccounts } from "./services/review-accounts";
 
 const app = express();
@@ -230,6 +231,7 @@ app.use("/api/field-visits", fieldVisitsRouter);
 app.use("/api/occurrences", occurrencesRouter);
 app.use("/api/finance", financeRouter);
 app.use("/api/partners", partnersRouter);
+app.use("/api/signatures", signaturesRouter);
 app.use("/api/trpc", createExpressMiddleware({
   router: appRouter,
   createContext,
