@@ -29,6 +29,8 @@ const suggestions = [
   "Quais obrigações estão atrasadas ou próximas?",
   "Há ocorrências urgentes neste condomínio?",
   "Quais despesas ainda precisam de aprovação?",
+  "Qual é a diferença entre despesas ordinárias e extraordinárias na Lei do Inquilinato?",
+  "Como o Código Civil e a convenção tratam a convocação de assembleia?",
 ];
 
 export default function Assistente() {
@@ -139,7 +141,7 @@ export default function Assistente() {
           <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
             <Sparkles className="h-6 w-6 text-primary" aria-hidden="true" /> Assistente IA
           </h1>
-          <p className="text-sm text-muted-foreground">Pergunte sobre pendências, ocorrências, documentos, financeiro, fornecedores, compliance e regras internas.</p>
+          <p className="text-sm text-muted-foreground">Pergunte sobre pendências, ocorrências, documentos, financeiro, fornecedores, compliance, legislação e regras internas.</p>
         </div>
 
         <div className="flex items-center gap-2">
@@ -179,7 +181,7 @@ export default function Assistente() {
               </div>
               <h3 className="mb-2 text-lg font-semibold">Como posso ajudar?</h3>
               <p className="mb-6 max-w-md text-sm text-muted-foreground">
-                Pergunte sobre a operação da carteira ou selecione um condomínio. O Assistente usa os dados registrados no SindCopilot e, para regras internas, consulta os documentos indexados.
+                Pergunte sobre a operação da carteira ou selecione um condomínio. O Assistente consulta legislação federal e, quando você seleciona um condomínio, compara com a convenção e o regimento indexados.
               </p>
               <div className="grid max-w-lg grid-cols-1 gap-2 sm:grid-cols-2">
                 {suggestions.map(suggestion => (

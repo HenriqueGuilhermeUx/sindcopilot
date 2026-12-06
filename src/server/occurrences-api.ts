@@ -1,3 +1,4 @@
+import { joinLegalSources, legalContext, LEGAL_RULES } from "./services/federal-law";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -608,11 +609,12 @@ occurrencesRouter.post("/:id/notices", async (req: AuthRequest, res) => {
     const id = Number(req.params.id);
     const { occurrence } = await getOccurrence(user, id, true);
     await consume(user.accountOwnerId, "notices");
-    const sources = await retrieveLegalContext(access(user), occurrence.condominiumId, `${occurrence.title}\n${occurrence.description}`, 8);
-    const context = sources.map((source: any) => `[FONTE ${source.source}] Documento: ${source.title}; página: ${source.pageNumber || "não identificada"}\n${source.content}`).join("\n\n");
+    const question = `${parsed.data.subject || occurrence.title}\n${occurrence.description}`;
+    const sources = await joinLegalSources(question, () => retrieveLegalContext(access(user), occurrence.condominiumId, question, 8));
+    const context = legalContext(sources);
     const result = await structured<any>({
-      system: "Você redige apenas MINUTAS condominiais para revisão humana. Não invente fatos, artigos, cláusulas ou penalidades. Use somente bases presentes nas fontes fornecidas. Diferencie fato registrado de alegação. Evite linguagem acusatória. Se a base for insuficiente, sinalize claramente.",
-      prompt: `Caso #${id}\nCondomínio: ${occurrence.condominiumName}\nUnidade: ${occurrence.unitNumber || "não informada"}\nTipo desejado: ${parsed.data.type}\nAssunto: ${parsed.data.subject || occurrence.title}\nFato registrado: ${occurrence.description}\nData do fato: ${occurrence.happenedAt}\nRegra já vinculada: ${occurrence.ruleReference || "não vinculada"}\nTrecho já vinculado: ${occurrence.ruleExcerpt || "não vinculado"}\n\nFONTES INTERNAS:\n${context || "Nenhuma fonte interna encontrada."}`,
+      system: "Você redige apenas MINUTAS condominiais para revisão humana. Não invente fatos, artigos, cláusulas ou penalidades. Use somente bases presentes nas fontes fornecidas. Diferencie fato registrado de alegação. Evite linguagem acusatória. Se a base for insuficiente, sinalize claramente. " + LEGAL_RULES,
+      prompt: `Caso #${id}\nCondomínio: ${occurrence.condominiumName}\nUnidade: ${occurrence.unitNumber || "não informada"}\nTipo desejado: ${parsed.data.type}\nAssunto: ${parsed.data.subject || occurrence.title}\nFato registrado: ${occurrence.description}\nData do fato: ${occurrence.happenedAt}\nRegra já vinculada: ${occurrence.ruleReference || "não vinculada"}\nTrecho já vinculado: ${occurrence.ruleExcerpt || "não vinculado"}\n\n${context}`,
       schema: {
         name: "occurrence_notice_draft",
         schema: {
@@ -627,7 +629,7 @@ occurrencesRouter.post("/:id/notices", async (req: AuthRequest, res) => {
       },
     });
     const selected = sources.filter((source: any) => (result.source_numbers || []).includes(source.source));
-    const warning = result.warning || (!selected.length ? "Não foi localizada base interna suficiente. Revise a minuta e a regra aplicável antes de utilizar." : null);
+    const warning = result.warning || (!selected.some(s => s.kind !== "federal") ? "Não foi localizada base interna suficiente. Revise a minuta e a regra aplicável antes de utilizar." : null);
     const { data, error } = await supabaseAdmin.from("notices").insert({
       condominium_id: occurrence.condominiumId,
       user_id: user.accountOwnerId,
