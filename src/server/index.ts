@@ -14,6 +14,7 @@ import { cancelAccountSubscription } from "./services/account-subscription";
 import { runComplianceSweep } from "./services/compliance";
 import { fieldVisitsRouter } from "./visits-api";
 import { assistantApiRouter } from "./assistant-api";
+import { staffMayaRouter } from "./staff-maya";
 import { occurrencesRouter } from "./occurrences-api";
 import { financeRouter } from "./finance-api";
 import { nexofficeRouter } from "./nexoffice-api";
@@ -120,6 +121,7 @@ app.use(express.json({ limit: "36mb" }));
 app.use(express.urlencoded({ extended: true, limit: "36mb" }));
 app.use("/api", rateLimit({ windowMs: 60_000, limit: 180, standardHeaders: "draft-7", legacyHeaders: false }));
 app.use("/api/assistant", rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: "draft-7", legacyHeaders: false }));
+app.use("/api/staff", rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: "draft-7", legacyHeaders: false }));
 app.use("/api/occurrences", rateLimit({ windowMs: 60_000, limit: 90, standardHeaders: "draft-7", legacyHeaders: false }));
 app.use("/api/finance", rateLimit({ windowMs: 60_000, limit: 80, standardHeaders: "draft-7", legacyHeaders: false }));
 app.use("/api/partners", rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: "draft-7", legacyHeaders: false }));
@@ -227,6 +229,7 @@ app.post("/api/cron/compliance", async (req, res) => {
 
 app.use("/api/nexoffice", nexofficeRouter);
 app.use("/api/assistant", assistantApiRouter);
+app.use("/api/staff", staffMayaRouter);
 app.use("/api/field-visits", fieldVisitsRouter);
 app.use("/api/occurrences", occurrencesRouter);
 app.use("/api/finance", financeRouter);

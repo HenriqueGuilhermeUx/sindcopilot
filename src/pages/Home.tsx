@@ -73,6 +73,17 @@ export default function Home() {
     <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">{statCards.map(stat => <Card key={stat.label} className="cursor-pointer border-0 shadow-sm transition-shadow hover:shadow-md" onClick={() => setLocation(stat.path)}><CardContent className="p-4"><div className="mb-3 flex items-center justify-between"><div className={`flex h-10 w-10 items-center justify-center rounded-xl ${stat.bg}`}><stat.icon className={`h-5 w-5 ${stat.color}`} /></div><ArrowRight className="h-4 w-4 text-muted-foreground" /></div>{statsLoading ? <Skeleton className="h-8 w-16" /> : <p className="text-2xl font-bold">{stat.value}</p>}<p className="mt-1 text-xs text-muted-foreground">{stat.label}</p></CardContent></Card>)}</div>
 
     <Card className="border-0 shadow-sm">
+      <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center">
+        <div className="grid h-12 w-12 place-items-center rounded-2xl bg-primary/10"><Sparkles className="h-6 w-6 text-primary" /></div>
+        <div className="flex-1">
+          <p className="font-semibold">Maya — sua assistente</p>
+          <p className="mt-1 text-sm text-muted-foreground">Pergunte sobre a operação, peça o resumo do dia ou um rascunho de comunicado. Ela prepara — você aprova. Nada é enviado a moradores sem a sua aprovação.</p>
+        </div>
+        <Button onClick={() => setLocation("/assistente")}>Perguntar à Maya <ArrowRight className="ml-2 h-4 w-4" /></Button>
+      </CardContent>
+    </Card>
+
+    <Card className="border-0 shadow-sm">
       <CardHeader className="pb-3">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>

@@ -23,6 +23,10 @@ const schema = z.object({
   NEXOFFICE_BASE_URL: z.string().url().optional(),
   NEXOFFICE_INTERNAL_KEY: z.string().min(24).optional(),
   NEXOFFICE_CONDO_SIGNALS_ENABLED: z.enum(["true","false"]).default("false").transform(v=>v==="true"),
+  // Maya (Staff) — Ecossistema Fase 1. Somente servidor, nunca prefixe com VITE_.
+  // Sem a service key, POST /api/staff/assistant responde 503 e o front usa o Assistente local.
+  STAFF_SINDCOPILOT_ASSISTANT_URL: z.string().url().optional(),
+  STAFF_SINDCOPILOT_SERVICE_KEY: z.string().min(24).optional(),
   REVIEW_ACCOUNT_1_EMAIL: z.string().email().optional(),
   REVIEW_ACCOUNT_1_PASSWORD: z.string().min(12).optional(),
   REVIEW_ACCOUNT_2_EMAIL: z.string().email().optional(),
