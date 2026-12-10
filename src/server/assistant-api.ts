@@ -9,7 +9,8 @@ import { supabaseAdmin } from "./core/supabase";
 
 export const assistantApiRouter = Router();
 
-async function buildOperationalContext(user: any, condominiumId?: number, contextType?: string, contextId?: number) {
+/** Contexto operacional da carteira/condomínio — reutilizado pela Maya (`staff-maya.ts`). */
+export async function buildOperationalContext(user: any, condominiumId?: number, contextType?: string, contextId?: number) {
   const access = user as db.Access;
   const lines: string[] = [];
 
