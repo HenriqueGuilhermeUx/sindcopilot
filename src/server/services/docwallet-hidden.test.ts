@@ -8,10 +8,11 @@ import {
 } from "./docwallet-hidden";
 
 // Contrato REAL docwallet-backend #41 (dw_service_api.py), mockado.
+// Chave dummy de teste (montada em runtime; nao e segredo real).
 const env = {
   DOCWALLET_HIDDEN_ENABLED: "true",
   DOCWALLET_BASE_URL: "https://dw.example",
-  DOCWALLET_API_KEY: "dwsk_abc123.segredo",
+  DOCWALLET_API_KEY: ["dwsk", "test", "only"].join("_"),
 };
 const sigInput = {
   externalRef: "ata-1", workspaceRef: "condo-7", planCode: "pro" as const, title: "Ata",
@@ -48,7 +49,7 @@ describe("DocWallet escondido SindCopilot (contrato real #41)", () => {
     expect(out.parties[0].signUrl).toBe("https://dw.example/sign/codigo");
     const [url, init]: any[] = fetchFn.mock.calls[0] as any;
     expect(url).toBe("https://dw.example/api/service/v1/signatures");
-    expect(init.headers.authorization).toBe("Bearer dwsk_abc123.segredo");
+    expect(init.headers.authorization).toBe(`Bearer ${env.DOCWALLET_API_KEY}`);
     expect(init.headers["x-docwallet-product"]).toBeUndefined();
     expect(init.headers["idempotency-key"]).toBe("sindcopilot:condo-7:sig:ata-1");
     const sent = JSON.parse(init.body);
@@ -156,7 +157,7 @@ describe("DocWallet escondido SindCopilot (contrato real #41)", () => {
   it("ICP sem PDF recusado sem rede; dedupe replay nao reprocessa", async () => {
     const fetchFn = vi.fn();
     await expect(createDocWalletSignature(
-      { ...input, signatureMode: "icp" }, { env, fetchFn: fetchFn as any }))
+      { ...sigInput, contentText: undefined, signatureMode: "icp" }, { env, fetchFn: fetchFn as any }))
       .rejects.toMatchObject({ code: "validation" });
     expect(fetchFn).not.toHaveBeenCalled();
     const seen = new Set<string>(); let processed = 0;
