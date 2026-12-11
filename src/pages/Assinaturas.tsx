@@ -30,6 +30,7 @@ import {
   type SignatureListItem,
   type SignatureStatus,
 } from "@/lib/signatures";
+import DocumentosAssinaturas from "@/components/DocumentosAssinaturas";
 
 // Documentos que fazem sentido assinar (notas fiscais e boletos ficam de fora).
 const SIGNABLE = new Set(["ata", "contrato", "ordem_servico", "laudo", "recibo", "regimento", "convencao", "outro"]);
@@ -75,6 +76,7 @@ export default function Assinaturas() {
         </div>
         <Button onClick={() => setCreating(true)}><Plus className="mr-2 h-4 w-4" />Nova assinatura</Button>
       </div>
+      <DocumentosAssinaturas condominiumId={filterCondo === "all" ? undefined : Number(filterCondo)} />
 
       <Select value={filterCondo} onValueChange={setFilterCondo}>
         <SelectTrigger className="max-w-xs"><SelectValue placeholder="Todos os condomínios" /></SelectTrigger>
