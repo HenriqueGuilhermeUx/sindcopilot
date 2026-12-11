@@ -69,8 +69,8 @@ export function checkDocWalletQuota(
 
 /** Idempotency-Key do backend: max 180 chars, unica por conta. Workspace
  *  entra na chave (backend ignora workspace_ref); longa demais vira hash. */
-export function docWalletIdempotencyKey(workspaceRef: string, externalRef: string): string {
-  const raw = `${DOCWALLET_PRODUCT}:${workspaceRef}:${externalRef}`;
+export function docWalletIdempotencyKey(workspaceRef: string, externalRef: string, kind = "sig"): string {
+  const raw = `${DOCWALLET_PRODUCT}:${workspaceRef}:${kind}:${externalRef}`;
   if (raw.length <= 180) return raw;
   return `${DOCWALLET_PRODUCT}:${createHash("sha256").update(raw).digest("hex")}`;
 }
@@ -142,7 +142,7 @@ export async function createDocWalletDocument(
   const externalRef = `${input.workspaceRef}:${input.externalRef}`;
   const body = await serviceRequest("/api/service/v1/documents", {
     method: "POST",
-    idempotencyKey: docWalletIdempotencyKey(input.workspaceRef, input.externalRef),
+    idempotencyKey: docWalletIdempotencyKey(input.workspaceRef, input.externalRef, "doc"),
     body: {
       title: input.title, external_ref: externalRef,
       ...(input.pdfBase64

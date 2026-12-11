@@ -49,7 +49,7 @@ describe("DocWallet escondido SindCopilot (contrato real #41)", () => {
     expect(url).toBe("https://dw.example/api/service/v1/signatures");
     expect(init.headers.authorization).toBe("Bearer dwsk_abc123.segredo");
     expect(init.headers["x-docwallet-product"]).toBeUndefined();
-    expect(init.headers["idempotency-key"]).toBe("sindcopilot:condo-7:ata-1");
+    expect(init.headers["idempotency-key"]).toBe("sindcopilot:condo-7:sig:ata-1");
     const sent = JSON.parse(init.body);
     expect(sent).toMatchObject({ title: "Ata", content: "texto da ata", signature_mode: "electronic" });
     expect(sent.workspace_ref).toBeUndefined();
