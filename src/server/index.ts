@@ -19,6 +19,7 @@ import { financeRouter } from "./finance-api";
 import { nexofficeRouter } from "./nexoffice-api";
 import { partnersRouter } from "./partners-api";
 import { signaturesRouter } from "./signatures-api";
+import { docwalletHiddenRouter, docwalletHiddenWebhook } from "./docwallet-hidden-api";
 import { provisionReviewAccounts } from "./services/review-accounts";
 
 const app = express();
@@ -116,6 +117,9 @@ app.post("/api/woovi/webhook", express.raw({ type: "application/json" }), async 
   }
 });
 
+// DocWallet escondido: webhook com rawBody p/ HMAC, ANTES do json global
+// (flag off = 503 dentro do handler, sem banco/rede).
+app.post("/api/docwallet-hidden/webhook", express.raw({ type: "application/json", limit: "1mb" }), docwalletHiddenWebhook);
 app.use(express.json({ limit: "36mb" }));
 app.use(express.urlencoded({ extended: true, limit: "36mb" }));
 app.use("/api", rateLimit({ windowMs: 60_000, limit: 180, standardHeaders: "draft-7", legacyHeaders: false }));
@@ -232,6 +236,7 @@ app.use("/api/occurrences", occurrencesRouter);
 app.use("/api/finance", financeRouter);
 app.use("/api/partners", partnersRouter);
 app.use("/api/signatures", signaturesRouter);
+app.use("/api/docwallet-hidden", docwalletHiddenRouter); // flag off = 503
 app.use("/api/trpc", createExpressMiddleware({
   router: appRouter,
   createContext,
