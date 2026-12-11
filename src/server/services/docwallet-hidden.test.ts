@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import {
   checkDocWalletQuota, createDocWalletDocument, createDocWalletSignature,
   docWalletHiddenEnabled, docWalletIdempotencyKey, getDocWalletUsage,
-  parseDocWalletWebhook, verifyDocWalletWebhook, DOCWALLET_PLAN_LIMITS,
+  parseDocWalletWebhook, processDocWalletWebhookOnce, verifyDocWalletWebhook,
+  DOCWALLET_PLAN_LIMITS,
 } from "./docwallet-hidden";
 
 // Contrato REAL docwallet-backend #41 (dw_service_api.py), mockado.
@@ -13,7 +14,7 @@ const env = {
   DOCWALLET_API_KEY: "dwsk_abc123.segredo",
 };
 const sigInput = {
-  externalRef: "ata-1", workspaceRef: "condo-7", title: "Ata",
+  externalRef: "ata-1", workspaceRef: "condo-7", planCode: "pro" as const, title: "Ata",
   contentText: "texto da ata",
   parties: [{ name: "Ana", email: "ANA@example.com" }],
   signatureMode: "electronic" as const,
@@ -52,7 +53,9 @@ describe("DocWallet escondido SindCopilot (contrato real #41)", () => {
     expect(init.headers["idempotency-key"]).toBe("sindcopilot:condo-7:sig:ata-1");
     const sent = JSON.parse(init.body);
     expect(sent).toMatchObject({ title: "Ata", content: "texto da ata", signature_mode: "electronic" });
-    expect(sent.workspace_ref).toBeUndefined();
+    expect(sent.workspace_ref).toBe("sindcopilot:condo-7");
+    expect(sent.workspace_limits).toEqual(
+      { documents: 1000, electronic_signatures: 40, icp_signatures: 12 });
     expect(sent.file_base64).toBeUndefined();
     expect(sent.parties).toEqual([{ name: "Ana", email: "ana@example.com" }]);
   });
@@ -77,7 +80,7 @@ describe("DocWallet escondido SindCopilot (contrato real #41)", () => {
       externalRef: "condo-7:ata-1",
     } }));
     const out = await createDocWalletDocument(
-      { externalRef: "ata-1", workspaceRef: "condo-7", title: "Ata", contentText: "texto" },
+      { externalRef: "ata-1", workspaceRef: "condo-7", planCode: "pro" as const, title: "Ata", contentText: "texto" },
       { env, fetchFn: fetchFn as any });
     expect(out).toMatchObject({ documentId: "d1", sha256: "ff", externalRef: "condo-7:ata-1" });
     expect((fetchFn.mock.calls[0] as any)[0]).toBe("https://dw.example/api/service/v1/documents");
@@ -85,10 +88,14 @@ describe("DocWallet escondido SindCopilot (contrato real #41)", () => {
 
   it("402 service_quota vira quota_exceeded com limit", async () => {
     const fetchFn = vi.fn(async () => jsonRes(
-      { success: false, error: "Quota de icp...", code: "service_quota",
-        limit: { kind: "icp", limit: 25, used: 25 } }, 402));
-    await expect(createDocWalletSignature({ ...sigInput, signatureMode: "icp" }, { env, fetchFn: fetchFn as any }))
-      .rejects.toMatchObject({ code: "quota_exceeded", limit: { kind: "icp", limit: 25, used: 25 } });
+      { success: false, error: "Quota de icp...", code: "service_quota", scope: "workspace",
+        metric: "icp_signatures", limit: 12, used: 12,
+        workspace_ref: "sindcopilot:condo-7", period: "2026-12" }, 402));
+    await expect(createDocWalletSignature(
+      { ...sigInput, signatureMode: "icp", contentText: undefined, pdfBase64: "JVBERi0=" },
+      { env, fetchFn: fetchFn as any }))
+      .rejects.toMatchObject({ code: "quota_exceeded",
+        quota: { scope: "workspace", metric: "icp_signatures", limit: 12, used: 12 } });
   });
 
   it("erros reais: 401/403/404/409/400 mapeados", async () => {
@@ -111,14 +118,14 @@ describe("DocWallet escondido SindCopilot (contrato real #41)", () => {
     expect(fetchFn).not.toHaveBeenCalled();
   });
 
-  it("usage: GET sem query, agregado da conta", async () => {
+  it("usage: GET por workspace/periodo", async () => {
     const fetchFn = vi.fn(async () => jsonRes({ success: true, product: "sindcopilot",
       originPlan: "team", period: "2026-12",
       usage: { documents: 3, signatures: 2, icp: 1, whatsapp: 0 },
       quotas: { documents: 2000, signatures: 100, icp: 25, whatsapp: 1500 } }, 200));
-    const out = await getDocWalletUsage({ env, fetchFn: fetchFn as any });
+    const out = await getDocWalletUsage({ env, fetchFn: fetchFn as any, workspaceRef: "condo-7", period: "2026-12" });
     expect(out.usage.icp).toBe(1);
-    expect((fetchFn.mock.calls[0] as any)[0]).toBe("https://dw.example/api/service/v1/usage");
+    expect((fetchFn.mock.calls[0] as any)[0]).toBe("https://dw.example/api/service/v1/usage?workspace_ref=sindcopilot%3Acondo-7&period=2026-12");
   });
 
   it("idempotency-key longa vira hash <=180", () => {
@@ -145,5 +152,17 @@ describe("DocWallet escondido SindCopilot (contrato real #41)", () => {
     expect(verifyDocWalletWebhook(body, `t=${t},v1=${sig}`, secret, t + 3600)).toBe(false);
     expect(parseDocWalletWebhook(body)?.signature.id).toBe("s1");
     expect(parseDocWalletWebhook(JSON.stringify({ type: "document.created" }))).toBeNull();
+  });
+  it("ICP sem PDF recusado sem rede; dedupe replay nao reprocessa", async () => {
+    const fetchFn = vi.fn();
+    await expect(createDocWalletSignature(
+      { ...input, signatureMode: "icp" }, { env, fetchFn: fetchFn as any }))
+      .rejects.toMatchObject({ code: "validation" });
+    expect(fetchFn).not.toHaveBeenCalled();
+    const seen = new Set<string>(); let processed = 0;
+    const store = { claim: async (id: string) => !seen.has(id) && (seen.add(id), true) };
+    await processDocWalletWebhookOnce("e1", store, async () => { processed++; });
+    const replay = await processDocWalletWebhookOnce("e1", store, async () => { processed++; });
+    expect(replay.duplicate).toBe(true); expect(processed).toBe(1);
   });
 });
