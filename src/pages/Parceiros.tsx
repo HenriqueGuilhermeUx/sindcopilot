@@ -144,12 +144,12 @@ function PublicProgram() {
           </div>
           <Card className="border-emerald-300/20 bg-white/[0.06] text-white">
             <CardHeader>
-              <CardTitle className="flex items-center gap-2"><Gift className="h-5 w-5 text-emerald-300" /> Oferta Fundadores 100</CardTitle>
-              <CardDescription className="text-slate-300">Uma oferta simples para acelerar as primeiras vendas.</CardDescription>
+              <CardTitle className="flex items-center gap-2"><Gift className="h-5 w-5 text-emerald-300" /> Preço para a sua audiência</CardTitle>
+              <CardDescription className="text-slate-300">Preço regular do Starter, sem desconto promocional de parceiro.</CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="flex items-end gap-2"><span className="text-5xl font-bold">R$ 49,90</span><span className="pb-1 text-slate-400">/mês</span></div>
-              <p className="mt-3 text-sm leading-6 text-slate-300">Starter de R$ {STARTER_REGULAR} por R$ 49,90/mês durante 12 meses para os primeiros 100 clientes originados por parceiros. Depois, o cliente segue no preço regular automaticamente.</p>
+              <div className="flex items-end gap-2"><span className="text-5xl font-bold">R$ {STARTER_REGULAR}</span><span className="pb-1 text-slate-400">/mês</span></div>
+              <p className="mt-3 text-sm leading-6 text-slate-300">Quem assina pelo seu link paga o preço regular do Starter: R$ {STARTER_REGULAR}/mês, por Pix recorrente e sem fidelidade. A sua comissão de parceiro continua valendo sobre cada pagamento confirmado.</p>
               <div className="mt-5 rounded-2xl border border-white/10 bg-white/[0.05] p-4 text-sm text-slate-300">
                 <strong className="text-white">Parceiro:</strong> 30% sobre o valor efetivamente pago, por até 12 meses.
               </div>
@@ -344,8 +344,8 @@ export default function Parceiros() {
                 <CardHeader><CardTitle>Kit de divulgação</CardTitle><CardDescription>Textos prontos com seu link rastreável. Edite livremente antes de publicar.</CardDescription></CardHeader>
                 <CardContent className="grid gap-3">
                   {primaryCode ? <>
-                    <Button variant="outline" className="justify-start" onClick={()=>void copyText(`Síndico ou administradora: conheça o SindCopilot, uma central para ocorrências, documentos, financeiro, compliance e rotina condominial. Oferta Fundadores 100: Starter de R$ ${STARTER_REGULAR} por R$ 49,90/mês durante 12 meses para os primeiros clientes pelo meu link: ${primaryCode.shareUrl}`, "Texto para WhatsApp")}><MessageCircle className="mr-2 h-4 w-4" />Copiar para WhatsApp</Button>
-                    <Button variant="outline" className="justify-start" onClick={()=>void copyText(`Gestão condominial com menos planilhas soltas e mais visão 360. Estou indicando o SindCopilot e há uma condição Fundadores 100: Starter de R$ ${STARTER_REGULAR} por R$ 49,90/mês durante 12 meses. Acesse: ${primaryCode.shareUrl}`, "Legenda para Instagram")}><Instagram className="mr-2 h-4 w-4" />Copiar legenda Instagram</Button>
+                    <Button variant="outline" className="justify-start" onClick={()=>void copyText(`Síndico ou administradora: conheça o SindCopilot, uma central para ocorrências, documentos, financeiro, compliance e rotina condominial. Starter por R$ ${STARTER_REGULAR}/mês pelo meu link: ${primaryCode.shareUrl}`, "Texto para WhatsApp")}><MessageCircle className="mr-2 h-4 w-4" />Copiar para WhatsApp</Button>
+                    <Button variant="outline" className="justify-start" onClick={()=>void copyText(`Gestão condominial com menos planilhas soltas e mais visão 360. Estou indicando o SindCopilot: Starter por R$ ${STARTER_REGULAR}/mês. Acesse: ${primaryCode.shareUrl}`, "Legenda para Instagram")}><Instagram className="mr-2 h-4 w-4" />Copiar legenda Instagram</Button>
                     <Button variant="outline" className="justify-start" onClick={()=>void copyText(`Conheça o SindCopilot: plataforma para síndicos e gestores acompanharem ocorrências, unidades, documentos, compliance e financeiro em um só lugar. Meu link: ${primaryCode.shareUrl}`, "Descrição para vídeo")}><Youtube className="mr-2 h-4 w-4" />Copiar descrição de vídeo</Button>
                   </> : <p className="text-sm text-muted-foreground">O kit será liberado junto com seu código.</p>}
                 </CardContent>
@@ -354,11 +354,11 @@ export default function Parceiros() {
               <Card>
                 <CardHeader><CardTitle>Oferta para sua audiência</CardTitle><CardDescription>Campanha compartilhada entre parceiros ativos.</CardDescription></CardHeader>
                 <CardContent>
-                  {dashboard.campaign ? <>
+                  {dashboard.campaign && dashboard.campaign.promoPriceCents < PLANS.starter.priceMonthly ? <>
                     <div className="flex items-center gap-3"><BadgePercent className="h-6 w-6 text-emerald-600" /><div><p className="font-semibold">{money(dashboard.campaign.promoPriceCents)}/mês</p><p className="text-sm text-muted-foreground">Starter regular {money(dashboard.campaign.regularPriceCents)}/mês</p></div></div>
                     <div className="mt-5 h-2 overflow-hidden rounded-full bg-slate-200"><div className="h-full bg-emerald-500" style={{ width: `${Math.min(100, (dashboard.campaign.reservedCount / dashboard.campaign.maxRedemptions) * 100)}%` }} /></div>
                     <p className="mt-2 text-sm text-muted-foreground">{dashboard.campaign.remaining} vaga(s) restantes da campanha Fundadores 100.</p>
-                  </> : <p className="text-sm text-muted-foreground">Nenhuma campanha ativa.</p>}
+                  </> : <p className="text-sm text-muted-foreground">Nenhuma campanha promocional ativa abaixo do preço regular. Sua audiência assina o Starter por R$ {STARTER_REGULAR}/mês e sua comissão continua valendo.</p>}
                 </CardContent>
               </Card>
             </div>

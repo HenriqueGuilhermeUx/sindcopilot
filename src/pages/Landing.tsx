@@ -321,6 +321,8 @@ export default function Landing() {
             <a href="#funcionalidades">Funcionalidades</a>
             <a href="#app-mobile">App Mobile</a>
             <a href="#como-funciona">Como Funciona</a>
+            <a href="#prova">Veja funcionando</a>
+            <a href="#piloto">Piloto acompanhado</a>
             <a href="#planos">Planos</a>
             <a href="#perguntas">Dúvidas</a>
             <a href={`mailto:${CONTACT_EMAIL}`}>Contato</a>
@@ -351,7 +353,7 @@ export default function Landing() {
                 </Button>
               </div>
               <p className="mt-6 text-sm text-slate-400">Teste grátis por 7 dias · sem cartão de crédito · a partir de <strong className="text-slate-200">R$ {formatBRL(pricePerCondominium("starter"))} por condomínio/mês</strong></p>
-              {partnerOffer?.campaign?.remaining > 0 && <div className="mx-auto mt-5 max-w-xl rounded-2xl border border-emerald-300/25 bg-emerald-400/10 px-5 py-4 text-sm text-emerald-100"><strong>Oferta de {partnerOffer.partnerName}:</strong> Starter de <s>R$ {formatBRL(PLANS.starter.priceMonthly)}</s> por <strong>R$ 49,90/mês durante 12 meses</strong> na campanha Fundadores 100. Restam {partnerOffer.campaign.remaining} vagas.</div>}
+              {partnerOffer?.campaign?.remaining > 0 && <div className="mx-auto mt-5 max-w-xl rounded-2xl border border-emerald-300/25 bg-emerald-400/10 px-5 py-4 text-sm text-emerald-100"><strong>Oferta de {partnerOffer.partnerName}:</strong> Starter de <s>R$ {formatBRL(PLANS.starter.priceMonthly)}</s> por <strong>R$ {formatBRL(partnerOffer.campaign.promoPriceCents)}/mês durante 12 meses</strong> na campanha Fundadores 100. Restam {partnerOffer.campaign.remaining} vagas.</div>}
             </div>
           </div>
         </section>
@@ -460,6 +462,61 @@ export default function Landing() {
           </div>
         </section>
 
+
+        <section id="prova" className="py-20">
+          <div className="container mx-auto px-4">
+            <div className="mb-12 text-center">
+              <Badge variant="outline" className="mb-4">Veja funcionando</Badge>
+              <h2 className="text-3xl font-bold text-slate-900 md:text-4xl">Prova, não promessa: teste com a sua própria operação</h2>
+              <p className="mx-auto mt-4 max-w-3xl text-lg text-slate-600">
+                Não vamos inventar depoimento. O que dá para verificar hoje é o produto funcionando com os seus
+                documentos: cadastre um condomínio no teste gratuito e confira cada função abaixo na sua rotina.
+              </p>
+            </div>
+            <div className="mx-auto grid max-w-6xl gap-6 md:grid-cols-2">
+              {[
+                {
+                  icon: Scale,
+                  title: "Pergunte à convenção — com citação",
+                  body: "Envie a convenção e o regimento do condomínio e pergunte em português. A resposta indica o documento, a página e o trecho utilizados, para você conferir na fonte antes de responder ao morador ou ao conselho.",
+                  test: "Como testar: suba a convenção de um prédio e faça a pergunta que você mais recebe sobre multa, garagem ou animais.",
+                },
+                {
+                  icon: Calendar,
+                  title: "Agenda de compliance por condomínio",
+                  body: "AVCB, seguro, dedetização, caixa d'água e outros vencimentos ficam numa agenda por condomínio, com alertas antecipados e histórico — em vez de planilha e lembrete solto.",
+                  test: "Como testar: lance o próximo vencimento de AVCB ou seguro de um prédio e veja o alerta na sua agenda.",
+                },
+                {
+                  icon: Camera,
+                  title: "OCR de notas e boletos",
+                  body: "Fotografe a nota fiscal e a leitura extrai fornecedor, CNPJ, valor e data para você revisar e lançar, sem digitar tudo à mão.",
+                  test: "Como testar: fotografe uma nota recente e confira os campos extraídos antes de salvar.",
+                },
+                {
+                  icon: WifiOff,
+                  title: "Modo Visita, mesmo sem sinal",
+                  body: "Na vistoria, faça checklist por áreas, registre fotos e observações por voz no celular. Sem sinal — garagem, subsolo — o rascunho fica salvo no aparelho; ao finalizar, gere o relatório em PDF.",
+                  test: "Como testar: instale no celular, abra uma visita e registre uma ocorrência com foto.",
+                },
+              ].map((item) => (
+                <Card key={item.title}>
+                  <CardHeader>
+                    <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-blue-100 text-blue-600">
+                      <item.icon className="h-6 w-6" />
+                    </div>
+                    <CardTitle>{item.title}</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <p className="text-slate-600">{item.body}</p>
+                    <p className="mt-3 rounded-xl bg-slate-50 p-3 text-sm font-medium text-slate-700">{item.test}</p>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          </div>
+        </section>
+
         <RoiCalculator />
 
         <section id="planos" className="bg-slate-50 py-20">
@@ -526,6 +583,77 @@ export default function Landing() {
               ))}
             </div>
             <p className="mt-8 text-center text-sm text-slate-500">Outra dúvida? <a className="font-medium text-blue-600 underline-offset-4 hover:underline" href={`mailto:${CONTACT_EMAIL}`}>Fale com a gente</a>.</p>
+          </div>
+        </section>
+
+
+        <section id="trial" className="py-20">
+          <div className="container mx-auto px-4">
+            <div className="mb-12 text-center">
+              <Badge variant="outline" className="mb-4">Teste gratuito</Badge>
+              <h2 className="text-3xl font-bold text-slate-900 md:text-4xl">7 dias grátis, sem cartão. E depois?</h2>
+              <p className="mx-auto mt-4 max-w-3xl text-lg text-slate-600">
+                Sem pegadinha: o teste começa no cadastro e não pede cartão de crédito. Nada é cobrado
+                automaticamente ao fim dos 7 dias.
+              </p>
+            </div>
+            <div className="mx-auto grid max-w-5xl gap-6 md:grid-cols-3">
+              <div className="rounded-2xl border border-slate-200 p-6">
+                <p className="mb-2 font-semibold text-slate-900">Durante os 7 dias</p>
+                <p className="text-sm leading-relaxed text-slate-600">
+                  Você usa o SindCopilot com até {PLANS.trial.maxCondominiums} condomínios e {PLANS.trial.maxAssistants} ajudante:
+                  cadastre um prédio, suba a convenção, lance os vencimentos de AVCB e seguro e faça uma vistoria
+                  com o Modo Visita.
+                </p>
+              </div>
+              <div className="rounded-2xl border border-slate-200 p-6">
+                <p className="mb-2 font-semibold text-slate-900">Se quiser continuar</p>
+                <p className="text-sm leading-relaxed text-slate-600">
+                  Assine o plano que cabe na sua carteira por Pix recorrente, sem fidelidade. Você cancela pelo
+                  próprio painel quando quiser, e o acesso continua até o fim do período já pago.
+                </p>
+              </div>
+              <div className="rounded-2xl border border-slate-200 p-6">
+                <p className="mb-2 font-semibold text-slate-900">Se não assinar</p>
+                <p className="text-sm leading-relaxed text-slate-600">
+                  Nada é cobrado — não há cartão cadastrado. O acesso volta aos limites do plano gratuito
+                  (até {PLANS.free.maxCondominiums} condomínio) e você decide depois, sem multa e sem precisar falar com ninguém.
+                </p>
+              </div>
+            </div>
+            <div className="mt-10 text-center">
+              <Button size="lg" className="bg-blue-600 px-8 py-6 text-lg" asChild>
+                <a href="/cadastro">Começar o teste de 7 dias <ArrowRight className="ml-2 h-5 w-5" /></a>
+              </Button>
+            </div>
+          </div>
+        </section>
+
+        <section id="piloto" className="bg-slate-950 py-20 text-white">
+          <div className="container mx-auto px-4">
+            <div className="mx-auto max-w-3xl text-center">
+              <Badge className="mb-5 border-cyan-300/30 bg-cyan-400/10 text-cyan-200">Piloto acompanhado</Badge>
+              <h2 className="text-3xl font-bold tracking-tight md:text-4xl">Síndico profissional: implante com acompanhamento</h2>
+              <p className="mt-6 text-lg leading-relaxed text-slate-300">
+                Estamos abrindo um piloto acompanhado para síndicos profissionais que queiram tirar a operação da
+                planilha e do WhatsApp. A gente acompanha a implantação com você — cadastrar os condomínios, subir
+                convenções e regimentos e lançar os vencimentos de compliance — para o teste valer de verdade
+                na sua rotina.
+              </p>
+              <p className="mt-4 text-slate-400">
+                Em troca, pedimos seu feedback honesto durante o piloto. Se o SindCopilot fizer diferença na sua
+                operação, combinamos juntos um depoimento real, com a sua autorização — nada publicado sem você aprovar.
+              </p>
+              <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
+                <Button size="lg" className="bg-cyan-400 px-8 py-6 text-lg text-slate-950 hover:bg-cyan-300" asChild>
+                  <a href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent("Piloto acompanhado SindCopilot")}`}>Quero participar do piloto</a>
+                </Button>
+                <Button size="lg" variant="outline" className="border-slate-600 px-8 py-6 text-lg text-white hover:bg-white/10 hover:text-white" asChild>
+                  <a href="/cadastro">Prefiro testar sozinho</a>
+                </Button>
+              </div>
+              <p className="mt-5 text-sm text-slate-500">Para síndicos profissionais e suas equipes. Sem compromisso de assinatura ao fim do piloto.</p>
+            </div>
           </div>
         </section>
 

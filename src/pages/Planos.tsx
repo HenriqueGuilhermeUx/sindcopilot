@@ -87,11 +87,11 @@ export default function Planos() {
       {billing.data?.pendingPlan && <div className="mt-4 inline-flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-4 py-2 text-sm text-blue-800"><ArrowUpRight className="h-4 w-4"/>Troca para o plano {billing.data.pendingPlan === "pro" ? "Pro" : "Starter"} aguardando o primeiro Pix. Seu plano atual segue ativo.</div>}
       {billing.data?.cancelAtPeriodEnd && <div className="mt-4 inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm text-slate-700">Assinatura cancelada. Acesso garantido{periodEnd ? ` até ${periodEnd}` : " até o fim do período pago"}. Você pode reativar quando quiser.</div>}
     </div>
-    {promoActive && <div className="mb-8 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-center"><p className="font-semibold text-emerald-900">Oferta do parceiro {partnerOffer.code}: Starter de R$ {formatBRL(PLANS.starter.priceMonthly)} por R$ 49,90/mês durante 12 meses; depois, preço regular automaticamente</p><p className="mt-1 text-sm text-emerald-800">Condição exclusiva para os primeiros {partnerOffer.campaign.maxRedemptions} clientes da campanha. Restam {partnerOffer.campaign.remaining}.</p></div>}
+    {promoActive && <div className="mb-8 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-center"><p className="font-semibold text-emerald-900">Oferta do parceiro {partnerOffer.code}: Starter de R$ {formatBRL(PLANS.starter.priceMonthly)} por R$ {formatBRL(partnerOffer.campaign.promoPriceCents)}/mês durante 12 meses; depois, preço regular automaticamente</p><p className="mt-1 text-sm text-emerald-800">Condição exclusiva para os primeiros {partnerOffer.campaign.maxRedemptions} clientes da campanha. Restam {partnerOffer.campaign.remaining}.</p></div>}
     <div className="grid md:grid-cols-3 gap-8">{PLAN_CATALOG.map(plan => {
       const isCurrent = currentPlan === plan.key;
       const reactivate = isCurrent && billing.data?.cancelAtPeriodEnd;
-      const displayPrice = plan.key === "starter" && promoActive ? "49,90" : plan.priceCents ? formatBRL(plan.priceCents) : null;
+      const displayPrice = plan.key === "starter" && promoActive ? formatBRL(partnerOffer.campaign.promoPriceCents) : plan.priceCents ? formatBRL(plan.priceCents) : null;
       const perCondo = plan.key !== "scale" && plan.priceCents ? formatBRL(pricePerCondominium(plan.key)) : null;
       return <Card key={plan.key} className={`relative flex flex-col ${plan.popular ? "border-blue-500 border-2 shadow-xl" : "border-slate-200"}`}>
         {plan.popular && <Badge className="absolute -top-3 left-1/2 -translate-x-1/2 bg-blue-600">Mais Popular</Badge>}
