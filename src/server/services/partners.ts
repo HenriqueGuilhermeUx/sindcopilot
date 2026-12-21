@@ -52,7 +52,13 @@ export async function getPublicPartnerOffer(code: string) {
   const record = await codeRecord(code);
   if (!record) return null;
   const { codeRow, partner, campaign } = record;
+  // Promoção só existe se for mais barata que o preço regular vigente.
+  // Com o Starter regular a R$ 49,90, a Fundadores 100 (promo R$ 49,90 no banco)
+  // deixou de ser desconto: não anuncia nem aplica até ser reprecificada abaixo
+  // do regular ou desativada no banco.
   const campaignActive = !!campaign
+    && Number(campaign.promo_price_cents) > 0
+    && Number(campaign.promo_price_cents) < Number(PLANS.starter.priceMonthly)
     && campaign.active === true
     && new Date(campaign.starts_at) <= new Date()
     && (!campaign.ends_at || new Date(campaign.ends_at) > new Date());
@@ -128,7 +134,8 @@ export async function resolvePartnerCheckout(userId: string, planKey: PaidPlanKe
     return { priceCents: basePrice, referralId: null, partnerId: null, promoApplied: false };
   }
 
-  const promoApplied = planKey === "starter" && row.promo_reserved === true && Number(row.promo_price_cents) > 0;
+  const promoApplied = planKey === "starter" && row.promo_reserved === true
+    && Number(row.promo_price_cents) > 0 && Number(row.promo_price_cents) < basePrice;
   return {
     priceCents: promoApplied ? Number(row.promo_price_cents) : basePrice,
     referralId: Number(row.referral_id),

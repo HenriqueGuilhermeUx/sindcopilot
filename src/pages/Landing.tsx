@@ -353,7 +353,7 @@ export default function Landing() {
                 </Button>
               </div>
               <p className="mt-6 text-sm text-slate-400">Teste grátis por 7 dias · sem cartão de crédito · a partir de <strong className="text-slate-200">R$ {formatBRL(pricePerCondominium("starter"))} por condomínio/mês</strong></p>
-              {partnerOffer?.campaign?.remaining > 0 && <div className="mx-auto mt-5 max-w-xl rounded-2xl border border-emerald-300/25 bg-emerald-400/10 px-5 py-4 text-sm text-emerald-100"><strong>Oferta de {partnerOffer.partnerName}:</strong> Starter de <s>R$ {formatBRL(PLANS.starter.priceMonthly)}</s> por <strong>R$ 49,90/mês durante 12 meses</strong> na campanha Fundadores 100. Restam {partnerOffer.campaign.remaining} vagas.</div>}
+              {partnerOffer?.campaign?.remaining > 0 && <div className="mx-auto mt-5 max-w-xl rounded-2xl border border-emerald-300/25 bg-emerald-400/10 px-5 py-4 text-sm text-emerald-100"><strong>Oferta de {partnerOffer.partnerName}:</strong> Starter de <s>R$ {formatBRL(PLANS.starter.priceMonthly)}</s> por <strong>R$ {formatBRL(partnerOffer.campaign.promoPriceCents)}/mês durante 12 meses</strong> na campanha Fundadores 100. Restam {partnerOffer.campaign.remaining} vagas.</div>}
             </div>
           </div>
         </section>

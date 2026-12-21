@@ -25,7 +25,7 @@ export const PLANS = {
   },
   starter: {
     name: "Starter",
-    priceMonthly: 9700,
+    priceMonthly: 4990,
     maxCondominiums: 6,
     maxAssistants: 1,
     ocrPerMonth: 100,
@@ -35,7 +35,7 @@ export const PLANS = {
   },
   pro: {
     name: "Pro",
-    priceMonthly: 24700,
+    priceMonthly: 14990,
     maxCondominiums: 16,
     maxAssistants: 2,
     ocrPerMonth: 400,
