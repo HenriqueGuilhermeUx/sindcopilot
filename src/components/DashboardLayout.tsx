@@ -52,7 +52,7 @@ const items = [
 ] as const;
 
 const lower = [
-  [MessageSquare, "Assistente IA", "/assistente"],
+  [MessageSquare, "Maya", "/assistente"],
   [Crown, "Planos", "/planos"],
   [User, "Meu Perfil", "/perfil"],
 ] as const;

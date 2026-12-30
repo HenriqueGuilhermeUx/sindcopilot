@@ -16,15 +16,21 @@ type ChatMessage = {
   content: string;
   timestamp: Date;
   degraded?: boolean;
+  maya?: boolean;
 };
 
 type AssistantResponse = {
   content?: string;
   degraded?: boolean;
+  source?: string;
   error?: string;
 };
 
+type Engine = "maya" | "local";
+
 const suggestions = [
+  "Me resume o dia: o que precisa da minha atenção?",
+  "Escreva um rascunho de comunicado aos moradores sobre a manutenção do elevador.",
   "O que precisa da minha atenção agora?",
   "Quais obrigações estão atrasadas ou próximas?",
   "Há ocorrências urgentes neste condomínio?",
@@ -43,6 +49,10 @@ export default function Assistente() {
   const contextId = params.get("contextId") ? Number(params.get("contextId")) : undefined;
   const contextLabel = params.get("contextLabel") || undefined;
   const [pending, setPending] = useState(false);
+  // Maya é a superfície do Assistente 360: mesmo contexto operacional e mesmo
+  // histórico, com o motor no Staff. Sem a service key configurada, a rota da
+  // Maya responde 503 e caímos para o Assistente local (motor próprio).
+  const [engine, setEngine] = useState<Engine>("maya");
   const [lastQuestion, setLastQuestion] = useState<string | null>(null);
   const [lastError, setLastError] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -75,8 +85,8 @@ export default function Assistente() {
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 50_000);
 
-    try {
-      const response = await fetch(apiUrl("/api/assistant/chat"), {
+    const ask = async (url: string) => {
+      const response = await fetch(apiUrl(url), {
         method: "POST",
         headers: {
           "content-type": "application/json",
@@ -90,8 +100,18 @@ export default function Assistente() {
         }),
         signal: controller.signal,
       });
+      return { response, payload: (await response.json().catch(() => ({}))) as AssistantResponse };
+    };
 
-      const payload = (await response.json().catch(() => ({}))) as AssistantResponse;
+    try {
+      let { response, payload } = await ask(engine === "maya" ? "/api/staff/assistant" : "/api/assistant/chat");
+      let usedMaya = engine === "maya" && response.ok && payload.source === "maya";
+      // Maya ainda não configurada neste ambiente: cai para o Assistente local sem quebrar a página.
+      if (!response.ok && payload.error === "staff_maya_not_configured" && engine === "maya") {
+        toast.info("Maya ainda não configurada neste ambiente — respondi com o Assistente local.");
+        ({ response, payload } = await ask("/api/assistant/chat"));
+        usedMaya = false;
+      }
       if (!response.ok) throw new Error(payload.error || `Não foi possível consultar o assistente (${response.status}).`);
       if (!payload.content?.trim()) throw new Error("O assistente não retornou uma resposta.");
 
@@ -102,6 +122,7 @@ export default function Assistente() {
           content: payload.content!.trim(),
           timestamp: new Date(),
           degraded: Boolean(payload.degraded),
+          maya: usedMaya,
         },
       ]);
 
@@ -139,9 +160,14 @@ export default function Assistente() {
       <div className="flex flex-col gap-3 pb-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
-            <Sparkles className="h-6 w-6 text-primary" aria-hidden="true" /> Assistente IA
+            <Sparkles className="h-6 w-6 text-primary" aria-hidden="true" /> Maya — Assistente IA
           </h1>
-          <p className="text-sm text-muted-foreground">Pergunte sobre pendências, ocorrências, documentos, financeiro, fornecedores, compliance, legislação e regras internas.</p>
+          <p className="text-sm text-muted-foreground">A Maya é a assistente do SindCopilot: pergunte sobre a operação, peça o resumo do dia ou um rascunho de comunicado. Ela prepara — você aprova. Nada é enviado a moradores sem a sua aprovação, e ela não dá parecer jurídico.</p>
+          <div className="mt-2 flex items-center gap-1 text-xs" role="group" aria-label="Motor do assistente">
+            <span className="text-muted-foreground">Motor:</span>
+            <Button variant={engine === "maya" ? "default" : "outline"} size="sm" className="h-7" onClick={() => setEngine("maya")} disabled={pending}>Maya</Button>
+            <Button variant={engine === "local" ? "default" : "outline"} size="sm" className="h-7" onClick={() => setEngine("local")} disabled={pending}>Assistente local</Button>
+          </div>
         </div>
 
         <div className="flex items-center gap-2">
@@ -210,6 +236,11 @@ export default function Assistente() {
                   <div className={`max-w-[84%] rounded-2xl px-4 py-3 ${message.role === "user" ? "bg-primary text-primary-foreground" : "bg-muted"}`}>
                     {message.role === "assistant" ? (
                       <>
+                        {message.maya && (
+                          <div className="mb-2 flex items-center gap-1.5 text-[11px] font-medium text-primary">
+                            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" /> Maya
+                          </div>
+                        )}
                         {message.degraded && (
                           <div className="mb-2 flex items-center gap-1.5 text-[11px] font-medium text-amber-700 dark:text-amber-400">
                             <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" /> Modo de contingência
