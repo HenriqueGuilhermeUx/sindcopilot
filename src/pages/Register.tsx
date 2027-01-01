@@ -9,7 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { ArrowLeft, Building2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { isNativeApp } from "@/lib/runtime";
-import { trackMetaEvent } from "@/lib/metaPixel";
+import { trackFunnelOnce, trackMetaEvent } from "@/lib/metaPixel";
 
 const LGPD_VERSION = "2.3";
 
@@ -43,7 +43,11 @@ export default function Register() {
 
     if (error) return toast.error(error.message);
     trackMetaEvent("CompleteRegistration", { content_name: "trial_7_dias" });
-    if (data.session) setLocation("/dashboard");
+    if (data.session) {
+      // Confirmação automática (sessão imediata) conta como email confirmado.
+      trackFunnelOnce("email_confirmed", "EmailConfirmed", { content_name: "trial_7_dias" });
+      setLocation("/dashboard");
+    }
     else toast.success("Confira seu email para confirmar o cadastro");
   };
 

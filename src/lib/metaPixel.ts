@@ -3,6 +3,9 @@
 // Ativação: criar o dataset "SindCopilot Site" no Gerenciador de Eventos,
 // setar VITE_META_PIXEL_ID no host e redeployar; verificar PageView +
 // CompleteRegistration em "Testar eventos" antes de publicar anúncio.
+// Funil medido (sem dado pessoal): PageView -> CompleteRegistration
+// (cadastro/trial) -> EmailConfirmed -> FirstCondominiumCreated.
+// Leitura: Gerenciador de Eventos da Meta, dataset "SindCopilot Site".
 declare global {
   interface Window {
     fbq?: (...args: unknown[]) => void;
@@ -37,4 +40,32 @@ export function initMetaPixel(): void {
 export function trackMetaEvent(event: string, params?: Record<string, unknown>): void {
   if (!initialized || typeof window === "undefined" || !window.fbq) return;
   window.fbq("track", event, params ?? {});
+}
+
+export function trackCustomMetaEvent(event: string, params?: Record<string, unknown>): void {
+  if (!initialized || typeof window === "undefined" || !window.fbq) return;
+  window.fbq("trackCustom", event, params ?? {});
+}
+
+// Evento de funil uma única vez por navegador (flag local sem dado pessoal).
+// Sem pixel inicializado é no-op e NÃO grava a flag: quando o dataset for
+// ligado, o passo ainda conta. Nunca enviar nome/email/CNPJ aqui.
+export function trackFunnelOnce(step: string, event: string, params?: Record<string, unknown>): void {
+  if (!initialized || typeof window === "undefined" || !window.fbq) return;
+  const key = `sind_funnel_${step}`;
+  try {
+    if (window.localStorage.getItem(key)) return;
+    window.localStorage.setItem(key, "1");
+  } catch { /* storage indisponível: dispara mesmo assim */ }
+  trackCustomMetaEvent(event, params);
+}
+
+// Link de confirmação do Supabase volta com type=signup no hash/query.
+// Chamar na inicialização (antes do roteador limpar a URL).
+export function captureEmailConfirmationFromUrl(): void {
+  if (typeof window === "undefined") return;
+  const raw = `${window.location.hash} ${window.location.search}`;
+  if (/[?&#]type=(signup|email_change|invite)\b/.test(raw) || raw.includes("type=signup")) {
+    trackFunnelOnce("email_confirmed", "EmailConfirmed", { content_name: "trial_7_dias" });
+  }
 }
