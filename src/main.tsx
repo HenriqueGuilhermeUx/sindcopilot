@@ -8,9 +8,11 @@ import { supabase } from "@/lib/supabase";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { apiUrl, applyNativeDocumentClass, installNativeFetchBridge, isNativeApp } from "@/lib/runtime";
 import App from "@/App";
+import { initMetaPixel } from "@/lib/metaPixel";
 import "@/index.css";
 
 applyNativeDocumentClass();
+if (!isNativeApp) initMetaPixel();
 installNativeFetchBridge();
 
 const queryClient = new QueryClient({

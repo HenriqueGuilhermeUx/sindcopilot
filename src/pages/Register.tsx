@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { ArrowLeft, Building2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { isNativeApp } from "@/lib/runtime";
+import { trackMetaEvent } from "@/lib/metaPixel";
 
 const LGPD_VERSION = "2.3";
 
@@ -41,6 +42,7 @@ export default function Register() {
     setPending(false);
 
     if (error) return toast.error(error.message);
+    trackMetaEvent("CompleteRegistration", { content_name: "trial_7_dias" });
     if (data.session) setLocation("/dashboard");
     else toast.success("Confira seu email para confirmar o cadastro");
   };
